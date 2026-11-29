@@ -505,7 +505,7 @@
               <td>
                 <strong><%= emp.produto_nome %></strong>
                 <% if (emp.obra_nome) { %>
-                  <div style="font-size: 0.65rem; color: #0f766e; font-weight: 700;">Obra: <%= emp.obra_nome %><% if (emp.almoxarifado_nome) { %> › <%= emp.almoxarifado_nome %><% } %></div>
+                  <div style="font-size: 0.65rem; color: #0f766e; font-weight: 700;">Canteiro / Obra: <%= emp.obra_nome %></div>
                 <% } %>
               </td>
               <td style="text-align: center; font-weight: 800;"><%= emp.quantidade %> <%= emp.produto_unidade %></td>
@@ -554,7 +554,7 @@
                 <strong><%= m.produto_nome %></strong>
                 <div style="font-size: 0.66rem; color: #64748b;">
                   <span class="mono"><%= m.produto_sku %></span><% if (m.produto_categoria) { %> • <%= m.produto_categoria %><% } %>
-                  <% if (m.obra_nome) { %> • <strong style="color: #0f766e;"><%= m.obra_nome %><% if (m.almoxarifado_nome) { %> › <%= m.almoxarifado_nome %><% } %></strong><% } %>
+                  <% if (m.obra_nome) { %> • <strong style="color: #0f766e;"><%= m.obra_nome %></strong><% } %>
                 </div>
               </td>
               <td style="text-align: center; font-weight: 800;">
@@ -592,7 +592,7 @@
     <div class="termo-box">
       <div class="termo-title">Termo de Responsabilidade e Cautela de Materiais / EPIs</div>
       <p class="termo-text">
-        Declaro para os devidos fins que recebi do <strong>Almoxarifado Central</strong> os materiais, equipamentos de proteção individual (EPIs) e ferramentas constantes nesta Ficha Individual em perfeitas condições de uso, conservação e funcionamento. Comprometo-me a zelar pela integridade dos itens emprestados, utilizá-los exclusivamente no desempenho de minhas atividades profissionais, cumprir as normas de segurança (NR-6) quanto ao uso dos EPIs recebidos e devolver as ferramentas cauteladas imediatamente ao almoxarifado após o término dos serviços ou mediante solicitação.
+        Declaro para os devidos fins que recebi do <strong>Almoxarifado</strong> os materiais, equipamentos de proteção individual (EPIs) e ferramentas constantes nesta Ficha Individual em perfeitas condições de uso, conservação e funcionamento. Comprometo-me a zelar pela integridade dos itens emprestados, utilizá-los exclusivamente no desempenho de minhas atividades profissionais, cumprir as normas de segurança (NR-6) quanto ao uso dos EPIs recebidos e devolver as ferramentas cauteladas imediatamente ao almoxarifado após o término dos serviços ou mediante solicitação.
       </p>
 
       <div class="assinaturas-grid">

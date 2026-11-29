@@ -244,8 +244,7 @@ class FichaController {
       }));
 
       const cautelasRows = emprestimosAtivos.map(emp => ({
-        'Obra / Canteiro': emp.obra_nome || 'Obra Principal',
-        'Almoxarifado': emp.almoxarifado_nome || 'Almoxarifado Central',
+        'Canteiro / Obra': emp.obra_nome || 'Obra Principal',
         'Data Retirada': formatarDataHoraBR(emp.criado_em),
         'SKU': emp.produto_sku || '',
         'Ferramenta / Equipamento': emp.produto_nome || '',
@@ -259,8 +258,7 @@ class FichaController {
 
       const extratoRows = movimentacoes.map(m => ({
         'Data & Hora': formatarDataHoraBR(m.criado_em),
-        'Obra / Canteiro': m.obra_nome || 'Obra Principal',
-        'Almoxarifado': m.almoxarifado_nome || 'Almoxarifado Central',
+        'Canteiro / Obra': m.obra_nome || 'Obra Principal',
         'Operação': m.tipo || '',
         'SKU': m.produto_sku || '',
         'Produto / Material': m.produto_nome || '',
@@ -275,8 +273,8 @@ class FichaController {
 
       addSheet('Resumo da Ficha', resumoRows, [38, 56]);
       addSheet('Histórico por Obra', porObraRows, [14, 34, 22, 18, 14, 20, 22]);
-      addSheet('Ferramentas em Posse', cautelasRows, [24, 22, 18, 16, 38, 18, 12, 10, 22, 28, 16]);
-      addSheet('Extrato da Ficha', extratoRows, [18, 24, 22, 14, 16, 38, 18, 12, 10, 22, 32, 16, 22]);
+      addSheet('Ferramentas em Posse', cautelasRows, [28, 18, 16, 38, 18, 12, 10, 22, 28, 16]);
+      addSheet('Extrato da Ficha', extratoRows, [18, 28, 14, 16, 38, 18, 12, 10, 22, 32, 16, 22]);
 
       const buffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
       const hoje = new Date().toISOString().split('T')[0];

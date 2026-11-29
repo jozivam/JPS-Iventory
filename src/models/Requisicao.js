@@ -8,6 +8,12 @@ const isVercel = !!process.env.VERCEL;
 const isSupabaseDriver = process.env.DB_DRIVER === 'supabase';
 const useSupabase = isVercel || isSupabaseDriver;
 
+// Cache leve (15s) para a contagem de badge de requisições pendentes na sidebar
+let cachePendentes = { rows: null, expiresAt: 0 };
+function invalidarCacheRequisicoes() {
+  cachePendentes = { rows: null, expiresAt: 0 };
+}
+
 function enriquecerReqComObra(r, { obraById, almoxById, padrao }) {
   const oid = r.obra_id ? Number(r.obra_id) : (r.produtos && r.produtos.obra_id ? Number(r.produtos.obra_id) : padrao.obra_id);
   const aid = r.almoxarifado_id ? Number(r.almoxarifado_id) : (r.produtos && r.produtos.almoxarifado_id ? Number(r.produtos.almoxarifado_id) : padrao.almoxarifado_id);
@@ -264,6 +270,7 @@ class Requisicao {
         console.error('Erro ao criar requisição no Supabase:', error);
         throw new Error('Não foi possível registrar a requisição no Supabase: ' + error.message);
       }
+      invalidarCacheRequisicoes();
       return data;
     }
 
@@ -482,6 +489,43 @@ class Requisicao {
     }
 
     return { pendentes, aprovadas, recusadas, total: (todas || []).length };
+  }
+
+  /**
+   * Contagem ultraleve de requisições pendentes para o badge do menu lateral (com cache de 15s)
+   * Evita puxar 1000 linhas com JOINs em toda navegação de página!
+   */
+  static async countPendentes({ obra_id, almoxarifado_id } = {}) {
+    let rows = null;
+    if (cachePendentes.rows && Date.now() < cachePendentes.expiresAt) {
+      rows = cachePendentes.rows;
+    } else if (useSupabase && supabase) {
+      const { data, error } = await supabase
+        .from('requisicoes')
+        .select('id, obra_id, almoxarifado_id')
+        .eq('status', 'PENDENTE');
+      rows = error ? [] : (data || []);
+      cachePendentes = { rows, expiresAt: Date.now() + 15000 };
+    } else if (db) {
+      rows = db.prepare("SELECT id, obra_id, almoxarifado_id FROM requisicoes WHERE status = 'PENDENTE'").all();
+      cachePendentes = { rows, expiresAt: Date.now() + 15000 };
+    } else {
+      return 0;
+    }
+
+    if (!obra_id && !almoxarifado_id) return rows.length;
+    const padrao = await Obra.getPadrao();
+    return rows.filter(r => {
+      const oid = r.obra_id ? Number(r.obra_id) : padrao.obra_id;
+      const aid = r.almoxarifado_id ? Number(r.almoxarifado_id) : padrao.almoxarifado_id;
+      if (obra_id && String(oid) !== String(obra_id)) return false;
+      if (almoxarifado_id && String(aid) !== String(almoxarifado_id)) return false;
+      return true;
+    }).length;
+  }
+
+  static invalidarCache() {
+    invalidarCacheRequisicoes();
   }
 }
 

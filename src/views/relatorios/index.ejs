@@ -188,6 +188,18 @@
         <input type="date" name="data_fim" id="rel-data-fim" class="form-control" style="height: 38px;" value="<%= filtros.data_fim %>" onchange="limparAtalhoPeriodoRel()">
       </div>
 
+      <% if (typeof contextoObra !== 'undefined' && contextoObra && contextoObra.modoGlobal && contextoObra.obras && contextoObra.obras.length > 0) { %>
+        <div>
+          <label class="form-label" style="font-size: 0.75rem; margin-bottom: 0.25rem;">Canteiro / Obra</label>
+          <select name="obra_id" class="form-control" style="height: 38px;">
+            <option value="">Todos os Canteiros</option>
+            <% contextoObra.obras.forEach(ob => { %>
+              <option value="<%= ob.id %>" <%= String(filtros.obra_id || '') === String(ob.id) ? 'selected' : '' %>><%= ob.nome %></option>
+            <% }) %>
+          </select>
+        </div>
+      <% } %>
+
       <div>
         <label class="form-label" style="font-size: 0.75rem; margin-bottom: 0.25rem;">Categoria</label>
         <select name="categoria" class="form-control" style="height: 38px;">

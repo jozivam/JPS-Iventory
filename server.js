@@ -89,14 +89,13 @@ app.use(carregarUsuario);
 // Carrega contexto Multi-Obras e Multi-Almoxarifados (seletor global na Topbar)
 app.use(carregarContextoObra);
 
-// Contagem global de requisições pendentes (respeitando a obra/almoxarifado ativo)
+// Contagem global ultraleve de requisições pendentes (respeitando a obra/almoxarifado ativo)
 app.use(async (req, res, next) => {
   res.locals.totalRequisicoesPendentes = 0;
   if (req.user && !req.path.startsWith('/api') && !req.path.startsWith('/css') && !req.path.startsWith('/js') && !req.path.endsWith('.ico')) {
     try {
       const Requisicao = require('./src/models/Requisicao');
-      const stats = await Requisicao.getEstatisticas(getEscopoObra(req));
-      res.locals.totalRequisicoesPendentes = stats.pendentes || 0;
+      res.locals.totalRequisicoesPendentes = await Requisicao.countPendentes(getEscopoObra(req));
     } catch (_) {}
   }
   next();

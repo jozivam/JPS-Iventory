@@ -12,13 +12,22 @@ class BalcaoController {
       const { tipo, produto_id, colaborador_id, sucesso, erro } = req.query;
       const escopo = getEscopoObra(req);
 
-      const [produtos, emprestimosPendentes, estatisticas, ultimosAtendimentos, todosColaboradores] = await Promise.all([
+      const [produtos, emprestimosPendentes, movsRecentes, todosColaboradores] = await Promise.all([
         Produto.findAll(escopo),
         Movimentacao.findEmprestimosPendentes(escopo),
-        Movimentacao.getEstatisticasBalcao(escopo),
-        Movimentacao.findAll({ ...escopo, limite: 10 }),
+        Movimentacao.findAll({ ...escopo, limite: 120 }),
         Colaborador.listarComResumoFicha()
       ]);
+
+      const hojeYMD = new Date().toISOString().split('T')[0];
+      const movsHoje = (movsRecentes || []).filter(m => String(m.criado_em || '').startsWith(hojeYMD));
+      const estatisticas = {
+        emprestimosAtivos: (emprestimosPendentes || []).length,
+        totalAtendimentosHoje: movsHoje.length,
+        entradasHoje: movsHoje.filter(m => m.tipo === 'ENTRADA' || m.tipo === 'DEVOLUCAO').reduce((acc, m) => acc + Number(m.quantidade || 0), 0),
+        saidasHoje: movsHoje.filter(m => m.tipo === 'SAIDA' || m.tipo === 'EMPRESTIMO').reduce((acc, m) => acc + Number(m.quantidade || 0), 0)
+      };
+      const ultimosAtendimentos = (movsRecentes || []).slice(0, 10);
 
       const colaboradores = (todosColaboradores || []).filter(c => c.status === 'ATIVO');
 

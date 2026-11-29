@@ -11,12 +11,9 @@ class DashboardController {
     try {
       const { sucesso, erro } = req.query;
       const escopo = getEscopoObra(req);
-
-      const [metricas, produtos, colaboradores] = await Promise.all([
-        Dashboard.getMetricasCompletas(escopo),
-        Produto.findAll(escopo),
-        Colaborador.findAll({ status: 'ATIVO' })
-      ]);
+      const metricas = await Dashboard.getMetricasCompletas(escopo);
+      const produtos = metricas._produtos || [];
+      const colaboradores = metricas._colaboradores || [];
 
       res.render('dashboard/index', {
         title: 'Dashboard - Saúde do Estoque e Requisições',

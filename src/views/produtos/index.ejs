@@ -143,6 +143,16 @@
 
     <!-- Pílulas de Seleção -->
     <div class="filter-pills-group">
+      <% if (typeof contextoObra !== 'undefined' && contextoObra && contextoObra.modoGlobal && contextoObra.obras && contextoObra.obras.length > 0) { %>
+        <!-- Filtro Canteiro / Obra -->
+        <select name="obra_id" class="filter-select-pill" onchange="this.form.submit()" title="Filtrar por Canteiro / Obra">
+          <option value="">Todos os Canteiros</option>
+          <% contextoObra.obras.forEach(ob => { %>
+            <option value="<%= ob.id %>" <%= String(filtros.obra_id || '') === String(ob.id) ? 'selected' : '' %>>🏗️ <%= ob.nome %></option>
+          <% }) %>
+        </select>
+      <% } %>
+
       <!-- Filtro Categoria -->
       <select name="categoria" class="filter-select-pill" onchange="this.form.submit()">
         <option value="">Todas as Categorias</option>
@@ -163,7 +173,7 @@
         <i class="fa-solid fa-sliders"></i> Filtrar
       </button>
 
-      <% if (filtros.busca || filtros.categoria || filtros.status) { %>
+      <% if (filtros.busca || filtros.categoria || filtros.status || filtros.obra_id) { %>
         <a href="/produtos" class="btn btn-outline btn-sm" title="Limpar Filtros">
           <i class="fa-solid fa-rotate-left"></i>
         </a>
@@ -203,8 +213,12 @@
                 </div>
                 <div class="product-sku-text" style="font-size: 0.78rem; color: var(--text-muted); margin-top: 4px; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center;">
                   <% if (typeof contextoObra !== 'undefined' && contextoObra && (contextoObra.modoGlobal || !contextoObra.almoxarifadoId) && p.obra_nome) { %>
+                    <%
+                      const obraDoProd = (contextoObra.obras || []).find(o => String(o.id) === String(p.obra_id));
+                      const temMultiAlmox = obraDoProd && obraDoProd.almoxarifados && obraDoProd.almoxarifados.length > 1;
+                    %>
                     <span style="background: #F0FDFA; border: 1px solid #99F6E4; padding: 1px 6px; border-radius: 4px; font-size: 0.7rem; color: #0F766E; font-weight: 700;">
-                      <i class="fa-solid fa-helmet-safety"></i> <%= p.obra_nome %><% if (p.almoxarifado_nome) { %> › <%= p.almoxarifado_nome %><% } %>
+                      <i class="fa-solid fa-helmet-safety"></i> <%= p.obra_nome %><% if (temMultiAlmox && p.almoxarifado_nome) { %> › <%= p.almoxarifado_nome %><% } %>
                     </span>
                   <% } %>
                   <% if (p.localizacao) { %>

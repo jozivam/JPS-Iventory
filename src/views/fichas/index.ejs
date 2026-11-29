@@ -513,8 +513,8 @@
         <i class="fa-solid fa-triangle-exclamation" style="color: #D97706; margin-right: 6px;"></i>
         <strong>Atenção — Pendência em Outra Obra:</strong> Este colaborador possui
         <strong><%= pendenciasOutrasObras.reduce((acc, e) => acc + Number(e.quantidade || 0), 0) %> ferramenta(s) em aberto</strong>
-        retirada(s) em outra(s) obra(s):
-        <strong><%= [...new Set(pendenciasOutrasObras.map(e => `${e.obra_nome} (${e.almoxarifado_nome})`))].join(', ') %></strong>.
+        retirada(s) em outro(s) canteiro(s):
+        <strong><%= [...new Set(pendenciasOutrasObras.map(e => e.obra_nome))].join(', ') %></strong>.
       </div>
     </div>
   <% } %>
@@ -582,7 +582,7 @@
                 <% const ehOutraObraEmp = (typeof contextoObra !== 'undefined' && contextoObra && contextoObra.obraId && String(emp.obra_id) !== String(contextoObra.obraId)); %>
                 <div style="margin-top: 3px;">
                   <span style="font-size: 0.7rem; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: <%= ehOutraObraEmp ? '#FEF3C7' : '#F0FDFA' %>; color: <%= ehOutraObraEmp ? '#B45309' : '#0F766E' %>; border: 1px solid <%= ehOutraObraEmp ? '#FCD34D' : '#99F6E4' %>;">
-                    <i class="fa-solid fa-helmet-safety"></i> <%= emp.obra_nome %><% if (emp.almoxarifado_nome) { %> › <%= emp.almoxarifado_nome %><% } %><%= ehOutraObraEmp ? ' (Outra Obra)' : '' %>
+                    <i class="fa-solid fa-helmet-safety"></i> <%= emp.obra_nome %><%= ehOutraObraEmp ? ' (Outra Obra)' : '' %>
                   </span>
                 </div>
               <% } %>
@@ -728,7 +728,7 @@
                     <% const ehOutraObraMov = (typeof contextoObra !== 'undefined' && contextoObra && contextoObra.obraId && String(m.obra_id) !== String(contextoObra.obraId)); %>
                     <div style="margin-top: 3px;">
                       <span style="font-size: 0.69rem; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: <%= ehOutraObraMov ? '#FEF3C7' : '#F0FDFA' %>; color: <%= ehOutraObraMov ? '#B45309' : '#0F766E' %>; border: 1px solid <%= ehOutraObraMov ? '#FCD34D' : '#99F6E4' %>;">
-                        <i class="fa-solid fa-helmet-safety"></i> <%= m.obra_nome %><% if (m.almoxarifado_nome) { %> › <%= m.almoxarifado_nome %><% } %><%= ehOutraObraMov ? ' • Outra Obra' : '' %>
+                        <i class="fa-solid fa-helmet-safety"></i> <%= m.obra_nome %><%= ehOutraObraMov ? ' • Outra Obra' : '' %>
                       </span>
                     </div>
                   <% } %>
@@ -874,7 +874,7 @@
     <div id="ficha-assinatura-aviso" class="hide-on-print" style="display: none; margin-bottom: 0.85rem; padding: 0.65rem 0.9rem; border-radius: 8px; background: #FEF3C7; color: #92400E; border: 1px solid #FDE68A; font-size: 0.8rem; font-weight: 600;"></div>
 
     <p style="font-size: 0.84rem; color: var(--text-body); line-height: 1.55; margin-bottom: 1.5rem;">
-      Declaro para os devidos fins que recebi do <strong>Almoxarifado Central</strong> os materiais, equipamentos e ferramentas constantes nesta Ficha Individual em perfeitas condições de uso, conservação e funcionamento. Comprometo-me a zelar pela integridade dos itens emprestados, utilizá-los exclusivamente no desempenho de minhas atividades profissionais e devolvê-los imediatamente ao almoxarifado após o término dos serviços ou mediante solicitação.
+      Declaro para os devidos fins que recebi do <strong>Almoxarifado</strong> os materiais, equipamentos e ferramentas constantes nesta Ficha Individual em perfeitas condições de uso, conservação e funcionamento. Comprometo-me a zelar pela integridade dos itens emprestados, utilizá-los exclusivamente no desempenho de minhas atividades profissionais e devolvê-los imediatamente ao almoxarifado após o término dos serviços ou mediante solicitação.
     </p>
 
     <div class="ficha-assinaturas-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 2rem; margin-top: 1rem; padding-top: 0.5rem;">

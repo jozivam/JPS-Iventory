@@ -5,6 +5,18 @@ const isVercel = !!process.env.VERCEL;
 const isSupabaseDriver = process.env.DB_DRIVER === 'supabase';
 const useSupabase = isVercel || isSupabaseDriver;
 
+// Cache em memória de curta duração (60s) para evitar dezenas de round-trips repetidos ao Supabase por página
+const CACHE_OBRAS_TTL_MS = 60 * 1000;
+const cacheObras = {
+  ativas: { data: null, expiresAt: 0 },
+  todas: { data: null, expiresAt: 0 }
+};
+
+function invalidarCacheObras() {
+  cacheObras.ativas = { data: null, expiresAt: 0 };
+  cacheObras.todas = { data: null, expiresAt: 0 };
+}
+
 // Fallback seguro caso o banco Supabase ainda não tenha executado o script multi_obras_almoxarifados.sql
 const OBRA_FALLBACK = {
   id: 1,
@@ -40,15 +52,29 @@ function isMissingTableError(err) {
 }
 
 class Obra {
+  static invalidarCache() {
+    invalidarCacheObras();
+  }
+
   /**
-   * Lista todas as obras com seus almoxarifados vinculados
+   * Lista todas as obras com seus almoxarifados vinculados (com cache TTL de 60s para alta velocidade)
    */
-  static async listarComAlmoxarifados({ incluirInativas = false } = {}) {
+  static async listarComAlmoxarifados({ incluirInativas = false, forceRefresh = false } = {}) {
+    const slot = incluirInativas ? cacheObras.todas : cacheObras.ativas;
+    if (!forceRefresh && slot.data && Date.now() < slot.expiresAt) {
+      return slot.data;
+    }
+
     if (useSupabase && supabase) {
       let qObras = supabase.from('obras').select('*').order('id', { ascending: true });
       if (!incluirInativas) qObras = qObras.eq('status', 'ATIVA');
 
-      const { data: obras, error: errObras } = await qObras;
+      let qAlmox = supabase.from('almoxarifados').select('*').order('id', { ascending: true });
+      if (!incluirInativas) qAlmox = qAlmox.eq('status', 'ATIVO');
+
+      // Executa obras e almoxarifados em PARALELO (reduz latência pela metade)
+      const [{ data: obras, error: errObras }, { data: almoxs, error: errAlmox }] = await Promise.all([qObras, qAlmox]);
+
       if (errObras) {
         console.error('Erro ao listar obras no Supabase:', errObras);
         return [{
@@ -58,9 +84,6 @@ class Obra {
         }];
       }
 
-      let qAlmox = supabase.from('almoxarifados').select('*').order('id', { ascending: true });
-      if (!incluirInativas) qAlmox = qAlmox.eq('status', 'ATIVO');
-      const { data: almoxs, error: errAlmox } = await qAlmox;
       if (errAlmox && !isMissingTableError(errAlmox)) {
         console.error('Erro ao listar almoxarifados no Supabase:', errAlmox);
       }
@@ -74,10 +97,14 @@ class Obra {
         }];
       }
 
-      return obras.map(o => ({
+      const resultado = obras.map(o => ({
         ...o,
         almoxarifados: listaAlmox.filter(a => String(a.obra_id) === String(o.id))
       }));
+
+      slot.data = resultado;
+      slot.expiresAt = Date.now() + CACHE_OBRAS_TTL_MS;
+      return resultado;
     }
 
     if (!db) return [{ ...OBRA_FALLBACK }];
@@ -92,10 +119,13 @@ class Obra {
 
     if (!obras || obras.length === 0) return [{ ...OBRA_FALLBACK }];
 
-    return obras.map(o => ({
+    const resultado = obras.map(o => ({
       ...o,
       almoxarifados: almoxs.filter(a => String(a.obra_id) === String(o.id))
     }));
+    slot.data = resultado;
+    slot.expiresAt = Date.now() + CACHE_OBRAS_TTL_MS;
+    return resultado;
   }
 
   /**
@@ -196,6 +226,7 @@ class Obra {
         status: 'ATIVO'
       }).select().single();
 
+      invalidarCacheObras();
       return { ...obra, almoxarifados: almox ? [almox] : [] };
     }
 
@@ -266,6 +297,7 @@ class Obra {
       if (!data || data.length === 0) {
         throw new Error('Nenhuma obra foi alterada no Supabase (verifique se o script multi_obras_almoxarifados.sql foi executado e se o RLS da tabela public.obras está desativado).');
       }
+      invalidarCacheObras();
       return data[0];
     }
 
@@ -330,6 +362,7 @@ class Obra {
         }
         throw new Error('Erro ao cadastrar almoxarifado no Supabase: ' + error.message);
       }
+      invalidarCacheObras();
       return data;
     }
 
@@ -376,6 +409,7 @@ class Obra {
       if (!data || data.length === 0) {
         throw new Error('Nenhum almoxarifado foi alterado no Supabase (verifique se o RLS da tabela public.almoxarifados está desativado).');
       }
+      invalidarCacheObras();
       return data[0];
     }
 
@@ -408,13 +442,13 @@ class Obra {
   /**
    * Resumo gerencial consolidado por Obra e por Almoxarifado (para o ADM Geral)
    */
-  static async listarResumoConsolidado() {
+  static async listarResumoConsolidado({ forceRefresh = false } = {}) {
     const Produto = require('./Produto');
     const Movimentacao = require('./Movimentacao');
     const Colaborador = require('./Colaborador');
 
     const [obras, produtos, emprestimos, colaboradores] = await Promise.all([
-      this.listarComAlmoxarifados({ incluirInativas: true }),
+      this.listarComAlmoxarifados({ incluirInativas: true, forceRefresh }),
       Produto.findAll(),
       Movimentacao.findEmprestimosPendentes(),
       Colaborador.findAll()

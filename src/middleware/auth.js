@@ -5,6 +5,15 @@ const COOKIE_NAME = 'jps_session';
 const DEFAULT_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 dias
 const REMEMBER_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 dias
 
+// Micro-cache de usuário autenticado (30s) para evitar consulta repetida ao Supabase em cada clique
+const USER_CACHE_TTL_MS = 30 * 1000;
+const usuarioCache = new Map();
+
+function invalidarCacheUsuario(userId) {
+  if (userId) usuarioCache.delete(String(userId));
+  else usuarioCache.clear();
+}
+
 function getSessionSecret() {
   return (
     process.env.SESSION_SECRET ||
@@ -190,13 +199,23 @@ async function carregarUsuario(req, res, next) {
       return next();
     }
 
+    const cacheKey = String(payload.id);
+    const cached = usuarioCache.get(cacheKey);
+    if (cached && Date.now() < cached.expiresAt) {
+      req.user = cached.usuario;
+      res.locals.usuarioLogado = cached.usuario;
+      return next();
+    }
+
     const colab = await Colaborador.findById(payload.id);
     if (!colab || colab.tipo_perfil !== 'SISTEMA' || colab.status !== 'ATIVO') {
+      usuarioCache.delete(cacheKey);
       limparCookieSessao(req, res);
       return next();
     }
 
     const usuario = sanitizarUsuario(colab);
+    usuarioCache.set(cacheKey, { usuario, expiresAt: Date.now() + USER_CACHE_TTL_MS });
     req.user = usuario;
     res.locals.usuarioLogado = usuario;
     return next();

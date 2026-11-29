@@ -108,6 +108,7 @@ class RequisicaoController {
         motivo,
         documento_ref
       });
+      Requisicao.invalidarCache();
 
       const rotaRedirecionamento = origem === 'dashboard' 
         ? '/' 
@@ -134,6 +135,7 @@ class RequisicaoController {
         almoxarife_responsavel: almoxarife_responsavel || 'Jozivam Silva',
         motivo_atendimento
       });
+      Requisicao.invalidarCache();
 
       const rotaRedirecionamento = origem === 'dashboard' ? '/' : '/requisicoes';
       res.redirect(`${rotaRedirecionamento}?sucesso=${encodeURIComponent(`Requisição ${resultado.requisicao.codigo} ACEITA e entregue com sucesso! Saldo restante de "${resultado.movimentacao.produto_nome}": ${resultado.novo_saldo}.`)}`);
@@ -157,6 +159,7 @@ class RequisicaoController {
         almoxarife_responsavel: almoxarife_responsavel || 'Jozivam Silva',
         motivo_recusa
       });
+      Requisicao.invalidarCache();
 
       const rotaRedirecionamento = origem === 'dashboard' ? '/' : '/requisicoes';
       res.redirect(`${rotaRedirecionamento}?sucesso=${encodeURIComponent(`Requisição ${resultado.codigo} recusada com justificativa registrada.`)}`);
@@ -177,6 +180,7 @@ class RequisicaoController {
       const { solicitante_nome, origem } = req.body;
 
       const resultado = await Requisicao.cancelar(id, { solicitante_nome });
+      Requisicao.invalidarCache();
       const rotaRedirecionamento = origem === 'dashboard' ? '/' : '/requisicoes';
       res.redirect(`${rotaRedirecionamento}?sucesso=${encodeURIComponent(`Requisição ${resultado.codigo} cancelada.`)}`);
     } catch (error) {

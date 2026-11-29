@@ -19,7 +19,7 @@ function montarUrlRetornoProdutos(req, chaveMsg, textoMsg) {
     } catch (_) {}
   }
 
-  const chavesPermitidas = ['busca', 'categoria', 'status'];
+  const chavesPermitidas = ['busca', 'categoria', 'status', 'obra_id'];
   for (const fonte of fontes) {
     for (const k of chavesPermitidas) {
       const v = fonte.get(k);
@@ -42,20 +42,58 @@ class ProdutoController {
    */
   static async index(req, res) {
     try {
-      const { busca, categoria, status, sucesso, erro } = req.query;
-      const escopo = getEscopoObra(req);
+      const { busca, categoria, status, obra_id, sucesso, erro } = req.query;
+      const escopoCtx = getEscopoObra(req);
+      const isAdmin = req.user && req.user.nivel_acesso === 'ADMIN';
+
+      // Permite filtro explícito de Canteiro / Obra na barra do Inventário (para ADM Geral em Visão Geral)
+      const obraFiltroId = (isAdmin && !escopoCtx.obraId && obra_id && String(obra_id).trim())
+        ? parseInt(obra_id, 10)
+        : (escopoCtx.obraId || null);
+
+      const escopoEfetivo = {
+        obra_id: obraFiltroId,
+        almoxarifado_id: escopoCtx.almoxarifadoId || null
+      };
 
       const filtros = {
         busca: busca || '',
         categoria: categoria || '',
-        status: status || ''
+        status: status || '',
+        obra_id: (isAdmin && !escopoCtx.obraId && obra_id) ? String(obra_id).trim() : ''
       };
 
-      const [produtos, estatisticas, categorias] = await Promise.all([
-        Produto.findAll({ ...filtros, ...escopo }),
-        Produto.getEstatisticas(escopo),
-        Produto.getCategorias(escopo)
-      ]);
+      // OTIMIZAÇÃO: 1 única consulta ao banco para calcular estatísticas, categorias e lista filtrada!
+      const todosDoEscopo = await Produto.findAll(escopoEfetivo);
+
+      const estatisticas = {
+        total_itens: todosDoEscopo.length,
+        total_unidades: todosDoEscopo.reduce((acc, p) => acc + Number(p.quantidade || 0), 0),
+        valor_patrimonial: todosDoEscopo.reduce((acc, p) => acc + (Number(p.quantidade || 0) * Number(p.preco_unitario || 0)), 0),
+        inStockCount: todosDoEscopo.filter(p => Number(p.quantidade || 0) > Number(p.estoque_minimo || 0)).length,
+        lowStockCount: todosDoEscopo.filter(p => Number(p.quantidade || 0) > 0 && Number(p.quantidade || 0) <= Number(p.estoque_minimo || 0)).length,
+        outOfStockCount: todosDoEscopo.filter(p => Number(p.quantidade || 0) === 0).length
+      };
+
+      const categoriasBase = ['Ferramentas', 'Consumíveis', 'EPI / Segurança', 'Elétrica e TI', 'Hidráulica', 'Pintura e Acabamento', 'Suprimentos'];
+      const catsBanco = todosDoEscopo.map(p => Produto.normalizarCategoria(p.categoria)).filter(c => c && c !== 'Outros');
+      const categorias = [...Array.from(new Set([...categoriasBase, ...catsBanco])), 'Outros'];
+
+      let produtos = todosDoEscopo;
+      if (filtros.busca && filtros.busca.trim()) {
+        const b = filtros.busca.trim().toLowerCase();
+        produtos = produtos.filter(p =>
+          [p.nome, p.sku, p.marca, p.localizacao, p.tag, p.patrimonio, p.numero_serie, p.ca, p.observacao, p.condicao, p.obra_nome]
+            .some(v => v && String(v).toLowerCase().includes(b))
+        );
+      }
+      if (filtros.categoria && filtros.categoria.trim()) {
+        const catNorm = Produto.normalizarCategoria(filtros.categoria);
+        produtos = produtos.filter(p => Produto.normalizarCategoria(p.categoria) === catNorm);
+      }
+      if (filtros.status) {
+        produtos = produtos.filter(p => p.status_estoque === filtros.status);
+      }
 
       res.render('produtos/index', {
         title: 'Inventário de Produtos',
@@ -496,8 +534,14 @@ class ProdutoController {
    */
   static async exportarExcel(req, res) {
     try {
-      const { busca, categoria, status } = req.query;
-      const produtos = await Produto.findAll({ busca, categoria, status, ...getEscopoObra(req) });
+      const { busca, categoria, status, obra_id } = req.query;
+      const escopoCtx = getEscopoObra(req);
+      const isAdmin = req.user && req.user.nivel_acesso === 'ADMIN';
+      const escopoExp = {
+        obra_id: (isAdmin && !escopoCtx.obraId && obra_id) ? parseInt(obra_id, 10) : escopoCtx.obra_id,
+        almoxarifado_id: escopoCtx.almoxarifado_id
+      };
+      const produtos = await Produto.findAll({ busca, categoria, status, ...escopoExp });
 
       let dadosParaExportar = [];
       const colunasCabecalho = [

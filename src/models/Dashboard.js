@@ -5,26 +5,40 @@ const Requisicao = require('./Requisicao');
 
 class Dashboard {
   /**
-   * Coleta e calcula todas as métricas essenciais de saúde do estoque e do almoxarifado (respeitando Obra / Almoxarifado)
+   * Coleta e calcula todas as métricas essenciais em uma única rodada paralela (zero queries duplicadas!)
    */
   static async getMetricasCompletas(escopo = {}) {
     const [
       produtos,
-      estatisticasBalcao,
+      movimentacoesRecentes,
       emprestimosPendentes,
-      ultimasMovimentacoes,
-      requisicoesPendentes,
-      estatisticasRequisicoes,
+      todasRequisicoes,
       colaboradores
     ] = await Promise.all([
       Produto.findAll(escopo),
-      Movimentacao.getEstatisticasBalcao(escopo),
+      Movimentacao.findAll({ ...escopo, limite: 200 }),
       Movimentacao.findEmprestimosPendentes(escopo),
-      Movimentacao.findAll({ ...escopo, limite: 8 }),
-      Requisicao.findPendentes(15, escopo),
-      Requisicao.getEstatisticas(escopo),
+      Requisicao.findAll({ status: 'TODAS', ...escopo, limite: 300 }),
       Colaborador.findAll({ status: 'ATIVO' })
     ]);
+
+    const hojeYMD = new Date().toISOString().split('T')[0];
+    const movsHoje = (movimentacoesRecentes || []).filter(m => String(m.criado_em || '').startsWith(hojeYMD));
+    const estatisticasBalcao = {
+      emprestimosAtivos: (emprestimosPendentes || []).length,
+      totalAtendimentosHoje: movsHoje.length,
+      entradasHoje: movsHoje.filter(m => m.tipo === 'ENTRADA' || m.tipo === 'DEVOLUCAO').reduce((acc, m) => acc + Number(m.quantidade || 0), 0),
+      saidasHoje: movsHoje.filter(m => m.tipo === 'SAIDA' || m.tipo === 'EMPRESTIMO').reduce((acc, m) => acc + Number(m.quantidade || 0), 0)
+    };
+
+    const ultimasMovimentacoes = (movimentacoesRecentes || []).slice(0, 8);
+    const requisicoesPendentes = (todasRequisicoes || []).filter(r => r.status === 'PENDENTE').slice(0, 15);
+    const estatisticasRequisicoes = {
+      pendentes: (todasRequisicoes || []).filter(r => r.status === 'PENDENTE').length,
+      aprovadas: (todasRequisicoes || []).filter(r => r.status === 'APROVADA').length,
+      recusadas: (todasRequisicoes || []).filter(r => r.status === 'RECUSADA').length,
+      total: (todasRequisicoes || []).length
+    };
 
     // Análise da Saúde do Estoque
     let totalItens = produtos.length;
@@ -117,7 +131,9 @@ class Dashboard {
       atendimentosHoje: estatisticasBalcao,
       ultimasMovimentacoes,
       categoriasDestaque: categoriasOrdenadas,
-      totalColaboradoresAtivos: colaboradores.length
+      totalColaboradoresAtivos: colaboradores.length,
+      _produtos: produtos,
+      _colaboradores: colaboradores
     };
   }
 }

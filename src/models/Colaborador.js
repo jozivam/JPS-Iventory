@@ -331,7 +331,7 @@ class Colaborador {
             produto_nome: m.produtos ? m.produtos.nome : 'Item',
             produto_sku: m.produtos ? m.produtos.sku : '',
             produto_unidade: m.produtos ? m.produtos.unidade_medida : 'UN',
-            produto_categoria: m.produtos ? m.produtos.categoria : 'Geral',
+            produto_categoria: require('./Produto').normalizarCategoria(m.produtos ? m.produtos.categoria : 'Geral'),
             produto_marca: m.produtos ? m.produtos.marca : ''
           };
         });

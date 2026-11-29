@@ -259,11 +259,21 @@ async function montarDadosRelatorio(query = {}, usuario = null, escopo = {}) {
 
   const { periodo, dataInicio, dataFim, periodoDescricao, hojeYMD } = resolverPeriodo(query);
 
+  const isAdmin = usuario && usuario.nivel_acesso === 'ADMIN';
+  const obraFiltroQuery = (isAdmin && !escopo.obra_id && query.obra_id && String(query.obra_id).trim())
+    ? String(query.obra_id).trim()
+    : '';
+  const escopoEfetivo = {
+    obra_id: obraFiltroQuery ? parseInt(obraFiltroQuery, 10) : (escopo.obra_id || null),
+    almoxarifado_id: escopo.almoxarifado_id || null
+  };
+
   const filtros = {
     tipo_relatorio: tipoRelatorio,
     periodo,
     data_inicio: dataInicio,
     data_fim: dataFim,
+    obra_id: obraFiltroQuery,
     categoria: query.categoria && query.categoria.trim() ? Produto.normalizarCategoria(query.categoria) : '',
     tipo_mov: (query.tipo_mov || '').trim(),
     colaborador_id: (query.colaborador_id || '').trim(),
@@ -277,20 +287,21 @@ async function montarDadosRelatorio(query = {}, usuario = null, escopo = {}) {
   };
 
   // Carrega bases completas em paralelo respeitando o escopo Obra / Almoxarifado ativo
-  const [todosProdutos, todosColaboradoresRaw, todasMovimentacoesRaw, padraoObra] = await Promise.all([
-    Produto.findAll(escopo),
+  const [todosProdutos, todosColaboradoresRaw, todasMovimentacoesRaw, padraoObra, todasObrasAtivas] = await Promise.all([
+    Produto.findAll(escopoEfetivo),
     Colaborador.findAll(),
     buscarTodasMovimentacoesCompletas(),
-    Obra.getPadrao()
+    Obra.getPadrao(),
+    Obra.listarComAlmoxarifados({ incluirInativas: false })
   ]);
 
   const prodIdsEscopo = new Set((todosProdutos || []).map(p => String(p.id)));
-  const todasMovimentacoes = (escopo && (escopo.obra_id || escopo.almoxarifado_id))
+  const todasMovimentacoes = (escopoEfetivo && (escopoEfetivo.obra_id || escopoEfetivo.almoxarifado_id))
     ? (todasMovimentacoesRaw || []).filter(m => {
         const oid = m.obra_id ? Number(m.obra_id) : padraoObra.obra_id;
         const aid = m.almoxarifado_id ? Number(m.almoxarifado_id) : padraoObra.almoxarifado_id;
-        if (escopo.almoxarifado_id) return String(aid) === String(escopo.almoxarifado_id) || prodIdsEscopo.has(String(m.produto_id));
-        if (escopo.obra_id) return String(oid) === String(escopo.obra_id) || prodIdsEscopo.has(String(m.produto_id));
+        if (escopoEfetivo.almoxarifado_id) return String(aid) === String(escopoEfetivo.almoxarifado_id) || prodIdsEscopo.has(String(m.produto_id));
+        if (escopoEfetivo.obra_id) return String(oid) === String(escopoEfetivo.obra_id) || prodIdsEscopo.has(String(m.produto_id));
         return true;
       })
     : (todasMovimentacoesRaw || []);
@@ -636,6 +647,10 @@ async function montarDadosRelatorio(query = {}, usuario = null, escopo = {}) {
 
   // Resumo textual dos filtros ativos (para cabeçalho do PDF e da aba Resumo no Excel)
   const filtrosAtivosTexto = [];
+  if (escopoEfetivo.obra_id) {
+    const obraSel = (todasObrasAtivas || []).find(o => String(o.id) === String(escopoEfetivo.obra_id));
+    if (obraSel) filtrosAtivosTexto.push(`Canteiro / Obra: ${obraSel.nome}`);
+  }
   if (tipoRelatorio !== 'inventario' && tipoRelatorio !== 'reposicao') {
     filtrosAtivosTexto.push(`Período: ${periodoDescricao}`);
   }
