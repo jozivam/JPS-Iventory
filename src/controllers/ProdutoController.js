@@ -47,20 +47,20 @@ class ProdutoController {
       const isAdmin = req.user && req.user.nivel_acesso === 'ADMIN';
 
       // Permite filtro explícito de Canteiro / Obra na barra do Inventário (para ADM Geral em Visão Geral)
-      const obraFiltroId = (isAdmin && !escopoCtx.obraId && obra_id && String(obra_id).trim())
+      const obraFiltroId = (isAdmin && !escopoCtx.obra_id && obra_id && String(obra_id).trim())
         ? parseInt(obra_id, 10)
-        : (escopoCtx.obraId || null);
+        : (escopoCtx.obra_id || null);
 
       const escopoEfetivo = {
         obra_id: obraFiltroId,
-        almoxarifado_id: escopoCtx.almoxarifadoId || null
+        almoxarifado_id: escopoCtx.almoxarifado_id || null
       };
 
       const filtros = {
         busca: busca || '',
         categoria: categoria || '',
         status: status || '',
-        obra_id: (isAdmin && !escopoCtx.obraId && obra_id) ? String(obra_id).trim() : ''
+        obra_id: (isAdmin && !escopoCtx.obra_id && obra_id) ? String(obra_id).trim() : ''
       };
 
       // OTIMIZAÇÃO: 1 única consulta ao banco para calcular estatísticas, categorias e lista filtrada!
@@ -538,7 +538,7 @@ class ProdutoController {
       const escopoCtx = getEscopoObra(req);
       const isAdmin = req.user && req.user.nivel_acesso === 'ADMIN';
       const escopoExp = {
-        obra_id: (isAdmin && !escopoCtx.obraId && obra_id) ? parseInt(obra_id, 10) : escopoCtx.obra_id,
+        obra_id: (isAdmin && !escopoCtx.obra_id && obra_id) ? parseInt(obra_id, 10) : escopoCtx.obra_id,
         almoxarifado_id: escopoCtx.almoxarifado_id
       };
       const produtos = await Produto.findAll({ busca, categoria, status, ...escopoExp });

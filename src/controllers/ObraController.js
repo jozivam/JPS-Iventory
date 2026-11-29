@@ -176,6 +176,8 @@ class ObraController {
    * Transfere saldo de material entre obras / almoxarifados
    */
   static async transferir(req, res) {
+    const returnTo = safeReturnUrl((req.body && req.body.return_to) ? req.body.return_to : '/obras');
+    const sep = returnTo.includes('?') ? '&' : '?';
     try {
       const { produto_origem_id, almoxarifado_destino_id, quantidade, motivo, documento_ref } = req.body;
       const respNome = req.user ? req.user.nome : 'ADM Geral';
@@ -189,12 +191,12 @@ class ObraController {
         documento_ref
       });
 
-      res.redirect('/obras?sucesso=' + encodeURIComponent(
+      res.redirect(returnTo + sep + 'sucesso=' + encodeURIComponent(
         `Transferência concluída: ${info.quantidade} ${info.unidade} de "${info.produto}" enviado de ${info.origem} para ${info.destino} (Doc: ${info.documento_ref}).`
       ));
     } catch (error) {
       console.error('Erro ao transferir estoque entre obras:', error);
-      res.redirect('/obras?erro=' + encodeURIComponent(error.message));
+      res.redirect(returnTo + sep + 'erro=' + encodeURIComponent(error.message));
     }
   }
 }

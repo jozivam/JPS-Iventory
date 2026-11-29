@@ -48,7 +48,7 @@ router.post('/obras', requireRole('ADMIN'), ObraController.store);
 router.post('/obras/:id/editar', requireRole('ADMIN'), ObraController.update);
 router.post('/obras/almoxarifados', requireRole('ADMIN'), ObraController.storeAlmoxarifado);
 router.post('/obras/almoxarifados/:id/editar', requireRole('ADMIN'), ObraController.updateAlmoxarifado);
-router.post('/obras/transferir', requireRole('ADMIN'), ObraController.transferir);
+router.post('/obras/transferir', requireRole('ADMIN', 'ALMOXARIFE'), ObraController.transferir);
 
 // --- PÁGINA INICIAL & DASHBOARD (Visão Geral, Saúde do Estoque e Requisições) ---
 router.get('/', DashboardController.index);
