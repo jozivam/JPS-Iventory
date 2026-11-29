@@ -61,6 +61,7 @@ class ObraController {
    */
   static async index(req, res) {
     try {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       const { sucesso, erro } = req.query;
       const [{ obras, totaisEmpresa }, todosProdutos] = await Promise.all([
         Obra.listarResumoConsolidado(),

@@ -126,3 +126,14 @@ BEGIN
     );
   END IF;
 END $$;
+
+-- 5. Libera acesso REST (PostgREST / Anon Key) e recarrega o cache de schema do Supabase
+ALTER TABLE public.obras DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.almoxarifados DISABLE ROW LEVEL SECURITY;
+
+GRANT ALL ON TABLE public.obras TO anon, authenticated, service_role;
+GRANT ALL ON TABLE public.almoxarifados TO anon, authenticated, service_role;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, service_role;
+
+NOTIFY pgrst, 'reload schema';
+

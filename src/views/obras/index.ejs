@@ -15,10 +15,13 @@
 <% } %>
 
 <% if (totaisEmpresa && totaisEmpresa.migracaoPendente) { %>
-  <div class="alert" style="background: #FEF3C7; border: 1px solid #FDE68A; color: #92400E;">
+  <div class="alert" style="background: #FEF3C7; border: 1.5px solid #F59E0B; color: #92400E;">
     <div>
       <i class="fa-solid fa-triangle-exclamation"></i>
-      <strong>Migração Supabase pendente:</strong> Execute o arquivo <code>config/supabase/multi_obras_almoxarifados.sql</code> no SQL Editor do Supabase para habilitar o cadastro e salvamento de novas obras e almoxarifados na nuvem.
+      <strong>Configuração pendente no Supabase:</strong> Os dados exibidos abaixo são temporários (padrão) e não podem ser alterados até executar o script <code>config/supabase/multi_obras_almoxarifados.sql</code> no <strong>SQL Editor do Supabase</strong>.
+      <% if (totaisEmpresa.erroDiagnostico) { %>
+        <div style="font-size: 0.78rem; margin-top: 4px; opacity: 0.9;">Detalhe técnico: <code><%= totaisEmpresa.erroDiagnostico %></code></div>
+      <% } %>
     </div>
   </div>
 <% } %>

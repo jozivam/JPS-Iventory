@@ -50,11 +50,12 @@ class Obra {
 
       const { data: obras, error: errObras } = await qObras;
       if (errObras) {
-        if (isMissingTableError(errObras)) {
-          return [{ ...OBRA_FALLBACK, _migracaoPendente: true }];
-        }
         console.error('Erro ao listar obras no Supabase:', errObras);
-        return [{ ...OBRA_FALLBACK }];
+        return [{
+          ...OBRA_FALLBACK,
+          _migracaoPendente: true,
+          _erroDiagnostico: errObras.message || String(errObras.code || 'Erro ao consultar tabela obras')
+        }];
       }
 
       let qAlmox = supabase.from('almoxarifados').select('*').order('id', { ascending: true });
@@ -65,7 +66,13 @@ class Obra {
       }
 
       const listaAlmox = almoxs || [];
-      if (!obras || obras.length === 0) return [{ ...OBRA_FALLBACK }];
+      if (!obras || obras.length === 0) {
+        return [{
+          ...OBRA_FALLBACK,
+          _migracaoPendente: true,
+          _erroDiagnostico: 'A tabela public.obras retornou 0 registros (verifique se o script SQL foi executado e se o RLS está desativado).'
+        }];
+      }
 
       return obras.map(o => ({
         ...o,
@@ -249,9 +256,17 @@ class Obra {
     if (useSupabase && supabase) {
       const updateObj = { ...payload, atualizado_em: new Date().toISOString() };
       if (!updateObj.codigo) delete updateObj.codigo;
-      const { data, error } = await supabase.from('obras').update(updateObj).eq('id', id).select().single();
-      if (error) throw new Error('Erro ao atualizar obra no Supabase: ' + error.message);
-      return data;
+      const { data, error } = await supabase.from('obras').update(updateObj).eq('id', Number(id)).select();
+      if (error) {
+        if (isMissingTableError(error)) {
+          throw new Error('Execute o script config/supabase/multi_obras_almoxarifados.sql no SQL Editor do Supabase antes de editar ou criar obras.');
+        }
+        throw new Error('Erro ao atualizar obra no Supabase: ' + error.message);
+      }
+      if (!data || data.length === 0) {
+        throw new Error('Nenhuma obra foi alterada no Supabase (verifique se o script multi_obras_almoxarifados.sql foi executado e se o RLS da tabela public.obras está desativado).');
+      }
+      return data[0];
     }
 
     if (!db) throw new Error('Banco de dados não disponível.');
@@ -351,9 +366,17 @@ class Obra {
     if (useSupabase && supabase) {
       const updateObj = { ...payload, atualizado_em: new Date().toISOString() };
       if (!updateObj.codigo) delete updateObj.codigo;
-      const { data, error } = await supabase.from('almoxarifados').update(updateObj).eq('id', id).select().single();
-      if (error) throw new Error('Erro ao atualizar almoxarifado no Supabase: ' + error.message);
-      return data;
+      const { data, error } = await supabase.from('almoxarifados').update(updateObj).eq('id', Number(id)).select();
+      if (error) {
+        if (isMissingTableError(error)) {
+          throw new Error('Execute o script config/supabase/multi_obras_almoxarifados.sql no SQL Editor do Supabase antes de editar almoxarifados.');
+        }
+        throw new Error('Erro ao atualizar almoxarifado no Supabase: ' + error.message);
+      }
+      if (!data || data.length === 0) {
+        throw new Error('Nenhum almoxarifado foi alterado no Supabase (verifique se o RLS da tabela public.almoxarifados está desativado).');
+      }
+      return data[0];
     }
 
     if (!db) throw new Error('Banco de dados não disponível.');
@@ -436,7 +459,8 @@ class Obra {
       totalItens: (produtos || []).length,
       totalUnidades: (produtos || []).reduce((acc, p) => acc + Number(p.quantidade || 0), 0),
       totalCautelasAbertas: (emprestimos || []).reduce((acc, e) => acc + Number(e.quantidade || 0), 0),
-      migracaoPendente: obras.some(o => o._migracaoPendente)
+      migracaoPendente: obras.some(o => o._migracaoPendente),
+      erroDiagnostico: (obras.find(o => o._erroDiagnostico) || {})._erroDiagnostico || null
     };
 
     return { obras: obrasEnriquecidas, totaisEmpresa };
