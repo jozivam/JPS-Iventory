@@ -2,10 +2,25 @@ const db = require('../../config/database');
 const { supabase } = require('../../config/supabase');
 const Movimentacao = require('./Movimentacao');
 const Produto = require('./Produto');
+const Obra = require('./Obra');
 
 const isVercel = !!process.env.VERCEL;
 const isSupabaseDriver = process.env.DB_DRIVER === 'supabase';
 const useSupabase = isVercel || isSupabaseDriver;
+
+function enriquecerReqComObra(r, { obraById, almoxById, padrao }) {
+  const oid = r.obra_id ? Number(r.obra_id) : (r.produtos && r.produtos.obra_id ? Number(r.produtos.obra_id) : padrao.obra_id);
+  const aid = r.almoxarifado_id ? Number(r.almoxarifado_id) : (r.produtos && r.produtos.almoxarifado_id ? Number(r.produtos.almoxarifado_id) : padrao.almoxarifado_id);
+  const obraObj = obraById.get(String(oid)) || padrao.obra;
+  const almoxObj = almoxById.get(String(aid)) || padrao.almoxarifado;
+  return {
+    ...r,
+    obra_id: oid,
+    almoxarifado_id: aid,
+    obra_nome: obraObj ? obraObj.nome : 'Obra Principal',
+    almoxarifado_nome: almoxObj ? almoxObj.nome : 'Almoxarifado Central'
+  };
+}
 
 class Requisicao {
   /**
@@ -17,15 +32,17 @@ class Requisicao {
   }
 
   /**
-   * Lista requisições com filtros e dados do produto e colaborador
+   * Lista requisições com filtros e dados do produto, colaborador e obra/almoxarifado
    */
-  static async findAll({ status, produto_id, colaborador_id, solicitante, limite = 100 } = {}) {
+  static async findAll({ status, produto_id, colaborador_id, solicitante, obra_id, almoxarifado_id, limite = 100 } = {}) {
+    const [{ obraById, almoxById }, padrao] = await Promise.all([Obra.getMapas(), Obra.getPadrao()]);
+
     if (useSupabase && supabase) {
       let q = supabase
         .from('requisicoes')
         .select(`
           *,
-          produtos(id, nome, sku, unidade_medida, categoria, marca, quantidade, estoque_minimo),
+          produtos(id, nome, sku, unidade_medida, categoria, marca, quantidade, estoque_minimo, obra_id, almoxarifado_id),
           colaboradores(id, matricula, cargo, departamento, telefone)
         `);
 
@@ -42,13 +59,14 @@ class Requisicao {
         q = q.ilike('solicitante_nome', `%${solicitante.trim()}%`);
       }
 
-      const { data, error } = await q.order('id', { ascending: false }).limit(limite);
+      const fetchLimit = (obra_id || almoxarifado_id) ? Math.max(limite * 4, 400) : limite;
+      const { data, error } = await q.order('id', { ascending: false }).limit(fetchLimit);
       if (error) {
         console.error('Erro ao buscar requisições no Supabase:', error);
         return [];
       }
 
-      return (data || []).map(r => ({
+      let list = (data || []).map(r => enriquecerReqComObra({
         ...r,
         produto_nome: r.produtos ? r.produtos.nome : 'Item',
         produto_sku: r.produtos ? r.produtos.sku : '',
@@ -59,7 +77,11 @@ class Requisicao {
         colaborador_matricula: r.colaboradores ? r.colaboradores.matricula : '',
         colaborador_cargo: r.colaboradores ? r.colaboradores.cargo : '',
         colaborador_departamento: r.colaboradores ? r.colaboradores.departamento : ''
-      }));
+      }, { obraById, almoxById, padrao }));
+
+      if (obra_id) list = list.filter(r => String(r.obra_id) === String(obra_id));
+      if (almoxarifado_id) list = list.filter(r => String(r.almoxarifado_id) === String(almoxarifado_id));
+      return list.slice(0, limite);
     }
 
     if (!db) return [];
@@ -73,6 +95,8 @@ class Requisicao {
         p.categoria as produto_categoria,
         p.quantidade as produto_saldo_atual,
         p.estoque_minimo as produto_estoque_minimo,
+        COALESCE(r.obra_id, p.obra_id, @padrao_obra) as obra_id,
+        COALESCE(r.almoxarifado_id, p.almoxarifado_id, @padrao_almox) as almoxarifado_id,
         c.matricula as colaborador_matricula,
         c.cargo as colaborador_cargo,
         c.departamento as colaborador_departamento
@@ -81,7 +105,7 @@ class Requisicao {
       LEFT JOIN colaboradores c ON r.colaborador_id = c.id
       WHERE 1=1
     `;
-    const params = {};
+    const params = { padrao_obra: padrao.obra_id, padrao_almox: padrao.almoxarifado_id };
 
     if (status && status.trim() && status.trim() !== 'TODAS') {
       sql += ` AND r.status = @status`;
@@ -99,9 +123,17 @@ class Requisicao {
       sql += ` AND r.solicitante_nome LIKE @solicitante`;
       params.solicitante = `%${solicitante.trim()}%`;
     }
+    if (obra_id) {
+      sql += ` AND COALESCE(r.obra_id, p.obra_id, @padrao_obra) = @obra_id`;
+      params.obra_id = parseInt(obra_id, 10);
+    }
+    if (almoxarifado_id) {
+      sql += ` AND COALESCE(r.almoxarifado_id, p.almoxarifado_id, @padrao_almox) = @almoxarifado_id`;
+      params.almoxarifado_id = parseInt(almoxarifado_id, 10);
+    }
 
     sql += ` ORDER BY r.id DESC LIMIT ${parseInt(limite, 10) || 100}`;
-    return db.prepare(sql).all(params);
+    return db.prepare(sql).all(params).map(r => enriquecerReqComObra(r, { obraById, almoxById, padrao }));
   }
 
   /**
@@ -163,12 +195,12 @@ class Requisicao {
   /**
    * Busca requisições pendentes aguardando aprovação do almoxarife
    */
-  static async findPendentes(limite = 20) {
-    return this.findAll({ status: 'PENDENTE', limite });
+  static async findPendentes(limite = 20, escopo = {}) {
+    return this.findAll({ status: 'PENDENTE', limite, ...escopo });
   }
 
   /**
-   * Cria uma nova requisição (feita por Técnico de Segurança, encarregado ou solicitante)
+   * Cria uma nova requisição (vinculando automaticamente à obra/almoxarifado do produto)
    */
   static async create({
     produto_id,
@@ -179,11 +211,17 @@ class Requisicao {
     tipo_operacao = 'SAIDA',
     quantidade = 1,
     motivo,
-    documento_ref
+    documento_ref,
+    obra_id,
+    almoxarifado_id
   }) {
     if (!produto_id) throw new Error('Produto é obrigatório para abrir requisição.');
     
-    // Se não informou colaborador ou se for Balcão, padroniza como 'Balcão' (uso geral sem ficha)
+    const prod = await Produto.findById(parseInt(produto_id, 10));
+    const padrao = await Obra.getPadrao();
+    const obraIdFinal = obra_id ? parseInt(obra_id, 10) : (prod && prod.obra_id ? Number(prod.obra_id) : padrao.obra_id);
+    const almoxIdFinal = almoxarifado_id ? parseInt(almoxarifado_id, 10) : (prod && prod.almoxarifado_id ? Number(prod.almoxarifado_id) : padrao.almoxarifado_id);
+
     const colabNomeFinal = (colaborador_nome && colaborador_nome.trim() && colaborador_nome.trim().toLowerCase() !== 'balcão' && colaborador_nome.trim().toLowerCase() !== 'balcao')
       ? colaborador_nome.trim()
       : 'Balcão';
@@ -200,23 +238,27 @@ class Requisicao {
     const tipoOp = ['SAIDA', 'EMPRESTIMO', 'TROCA'].includes(tipo_operacao) ? tipo_operacao : 'SAIDA';
 
     if (useSupabase && supabase) {
-      const { data, error } = await supabase
-        .from('requisicoes')
-        .insert([{
-          codigo,
-          produto_id: parseInt(produto_id, 10),
-          colaborador_id: colabIdFinal,
-          colaborador_nome: colabNomeFinal,
-          solicitante_nome: solicitante_nome.trim(),
-          solicitante_id: solicitante_id ? parseInt(solicitante_id, 10) : null,
-          tipo_operacao: tipoOp,
-          quantidade: qtd,
-          status: 'PENDENTE',
-          motivo: motivo ? motivo.trim() : null,
-          documento_ref: documento_ref ? documento_ref.trim() : null
-        }])
-        .select()
-        .single();
+      const payload = {
+        codigo,
+        produto_id: parseInt(produto_id, 10),
+        colaborador_id: colabIdFinal,
+        colaborador_nome: colabNomeFinal,
+        solicitante_nome: solicitante_nome.trim(),
+        solicitante_id: solicitante_id ? parseInt(solicitante_id, 10) : null,
+        tipo_operacao: tipoOp,
+        quantidade: qtd,
+        status: 'PENDENTE',
+        motivo: motivo ? motivo.trim() : null,
+        documento_ref: documento_ref ? documento_ref.trim() : null,
+        obra_id: obraIdFinal,
+        almoxarifado_id: almoxIdFinal
+      };
+
+      let { data, error } = await supabase.from('requisicoes').insert([payload]).select().single();
+      if (error && (String(error.message || '').includes('column') || error.code === 'PGRST204')) {
+        const { obra_id: _o, almoxarifado_id: _a, ...legacy } = payload;
+        ({ data, error } = await supabase.from('requisicoes').insert([legacy]).select().single());
+      }
 
       if (error) {
         console.error('Erro ao criar requisição no Supabase:', error);
@@ -230,10 +272,12 @@ class Requisicao {
     const stmt = db.prepare(`
       INSERT INTO requisicoes (
         codigo, produto_id, colaborador_id, colaborador_nome, solicitante_nome,
-        solicitante_id, tipo_operacao, quantidade, status, motivo, documento_ref
+        solicitante_id, tipo_operacao, quantidade, status, motivo, documento_ref,
+        obra_id, almoxarifado_id
       ) VALUES (
         @codigo, @produto_id, @colaborador_id, @colaborador_nome, @solicitante_nome,
-        @solicitante_id, @tipo_operacao, @quantidade, 'PENDENTE', @motivo, @documento_ref
+        @solicitante_id, @tipo_operacao, @quantidade, 'PENDENTE', @motivo, @documento_ref,
+        @obra_id, @almoxarifado_id
       )
     `);
 
@@ -247,7 +291,9 @@ class Requisicao {
       tipo_operacao: tipoOp,
       quantidade: qtd,
       motivo: motivo ? motivo.trim() : null,
-      documento_ref: documento_ref ? documento_ref.trim() : null
+      documento_ref: documento_ref ? documento_ref.trim() : null,
+      obra_id: obraIdFinal,
+      almoxarifado_id: almoxIdFinal
     });
 
     return { id: info.lastInsertRowid, codigo, status: 'PENDENTE' };
@@ -421,35 +467,21 @@ class Requisicao {
   }
 
   /**
-   * Resumo de contagens para o Dashboard e Menu
+   * Resumo de contagens para o Dashboard e Menu (respeitando escopo Obra / Almoxarifado)
    */
-  static async getEstatisticas() {
+  static async getEstatisticas({ obra_id, almoxarifado_id } = {}) {
+    const todas = await this.findAll({ status: 'TODAS', obra_id, almoxarifado_id, limite: 1000 });
     let pendentes = 0;
     let aprovadas = 0;
     let recusadas = 0;
-    let total = 0;
 
-    if (useSupabase && supabase) {
-      const { data } = await supabase.from('requisicoes').select('status');
-      if (data && data.length > 0) {
-        total = data.length;
-        data.forEach(r => {
-          if (r.status === 'PENDENTE') pendentes++;
-          else if (r.status === 'APROVADA') aprovadas++;
-          else if (r.status === 'RECUSADA') recusadas++;
-        });
-      }
-    } else if (db) {
-      const rows = db.prepare(`SELECT status, COUNT(*) as qtd FROM requisicoes GROUP BY status`).all();
-      rows.forEach(r => {
-        if (r.status === 'PENDENTE') pendentes = r.qtd;
-        else if (r.status === 'APROVADA') aprovadas = r.qtd;
-        else if (r.status === 'RECUSADA') recusadas = r.qtd;
-        total += r.qtd;
-      });
+    for (const r of (todas || [])) {
+      if (r.status === 'PENDENTE') pendentes++;
+      else if (r.status === 'APROVADA') aprovadas++;
+      else if (r.status === 'RECUSADA') recusadas++;
     }
 
-    return { pendentes, aprovadas, recusadas, total };
+    return { pendentes, aprovadas, recusadas, total: (todas || []).length };
   }
 }
 

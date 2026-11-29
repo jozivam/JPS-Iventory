@@ -74,6 +74,13 @@
       <i class="fa-solid fa-file-circle-check"></i>
       <span>Conferir Planilha</span>
     </a>
+
+    <% if (typeof usuarioLogado !== 'undefined' && usuarioLogado && usuarioLogado.nivel_acesso === 'ADMIN') { %>
+      <a href="/obras" class="nav-link <%= (typeof currentPage !== 'undefined' && currentPage === 'obras') ? 'active' : '' %>" id="nav-obras">
+        <i class="fa-solid fa-helmet-safety"></i>
+        <span>Obras & Almoxarifados</span>
+      </a>
+    <% } %>
   </nav>
 
   <!-- Perfil do Usuário Autenticado na Base -->

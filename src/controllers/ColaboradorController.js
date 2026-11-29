@@ -51,7 +51,8 @@ class ColaboradorController {
     try {
       const { 
         nome, matricula, cargo, departamento, email, telefone, 
-        tipo_perfil, nivel_acesso, status, login, senha, observacoes 
+        tipo_perfil, nivel_acesso, status, login, senha, observacoes,
+        obra_id, almoxarifado_id
       } = req.body;
 
       // Apenas ADMIN pode cadastrar usuários com acesso ao sistema
@@ -71,7 +72,9 @@ class ColaboradorController {
         status,
         login,
         senha,
-        observacoes
+        observacoes,
+        obra_id: obra_id || (req.contextoObra?.obraId || null),
+        almoxarifado_id: almoxarifado_id || null
       });
 
       const perfilDesc = colab.tipo_perfil === 'SISTEMA' 
@@ -124,7 +127,8 @@ class ColaboradorController {
       const { id } = req.params;
       const { 
         nome, matricula, cargo, departamento, email, telefone, 
-        tipo_perfil, nivel_acesso, status, login, senha, observacoes 
+        tipo_perfil, nivel_acesso, status, login, senha, observacoes,
+        obra_id, almoxarifado_id
       } = req.body;
 
       const colabAlvo = await Colaborador.findById(id);
@@ -162,7 +166,9 @@ class ColaboradorController {
         status,
         login,
         senha,
-        observacoes
+        observacoes,
+        obra_id,
+        almoxarifado_id
       });
 
       res.redirect('/colaboradores?sucesso=' + encodeURIComponent(`Dados de "${nome}" atualizados com sucesso!`));

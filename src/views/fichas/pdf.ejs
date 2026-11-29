@@ -380,6 +380,7 @@
     const qsParams = new URLSearchParams();
     if (filtros && filtros.busca) qsParams.set('busca', filtros.busca);
     if (filtros && filtros.tipo) qsParams.set('tipo', filtros.tipo);
+    if (filtros && filtros.obra_id) qsParams.set('obra_id', filtros.obra_id);
     const qsSuffix = qsParams.toString() ? '?' + qsParams.toString() : '';
   %>
 
@@ -501,7 +502,12 @@
             <tr>
               <td class="mono"><%= formatDate(emp.criado_em) %></td>
               <td class="mono"><%= emp.produto_sku %></td>
-              <td><strong><%= emp.produto_nome %></strong></td>
+              <td>
+                <strong><%= emp.produto_nome %></strong>
+                <% if (emp.obra_nome) { %>
+                  <div style="font-size: 0.65rem; color: #0f766e; font-weight: 700;">Obra: <%= emp.obra_nome %><% if (emp.almoxarifado_nome) { %> › <%= emp.almoxarifado_nome %><% } %></div>
+                <% } %>
+              </td>
               <td style="text-align: center; font-weight: 800;"><%= emp.quantidade %> <%= emp.produto_unidade %></td>
               <td><%= emp.responsavel || 'Almoxarife' %></td>
             </tr>
@@ -548,6 +554,7 @@
                 <strong><%= m.produto_nome %></strong>
                 <div style="font-size: 0.66rem; color: #64748b;">
                   <span class="mono"><%= m.produto_sku %></span><% if (m.produto_categoria) { %> • <%= m.produto_categoria %><% } %>
+                  <% if (m.obra_nome) { %> • <strong style="color: #0f766e;"><%= m.obra_nome %><% if (m.almoxarifado_nome) { %> › <%= m.almoxarifado_nome %><% } %></strong><% } %>
                 </div>
               </td>
               <td style="text-align: center; font-weight: 800;">

@@ -222,6 +222,142 @@ function initDatabase() {
     `);
   }
 
+  // =========================================================================
+  // MULTI-OBRAS E MULTI-ALMOXARIFADOS (Canteiros de Obra)
+  // =========================================================================
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS obras (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      codigo TEXT UNIQUE NOT NULL,
+      nome TEXT NOT NULL,
+      cidade_uf TEXT,
+      responsavel TEXT,
+      status TEXT NOT NULL DEFAULT 'ATIVA' CHECK(status IN ('ATIVA', 'INATIVA', 'ENCERRADA')),
+      observacoes TEXT,
+      criado_em DATETIME DEFAULT (datetime('now', 'localtime')),
+      atualizado_em DATETIME DEFAULT (datetime('now', 'localtime'))
+    );
+
+    CREATE TABLE IF NOT EXISTS almoxarifados (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      obra_id INTEGER NOT NULL,
+      codigo TEXT NOT NULL,
+      nome TEXT NOT NULL,
+      responsavel TEXT,
+      localizacao TEXT,
+      status TEXT NOT NULL DEFAULT 'ATIVO' CHECK(status IN ('ATIVO', 'INATIVO')),
+      criado_em DATETIME DEFAULT (datetime('now', 'localtime')),
+      atualizado_em DATETIME DEFAULT (datetime('now', 'localtime')),
+      FOREIGN KEY (obra_id) REFERENCES obras(id) ON DELETE CASCADE,
+      UNIQUE(obra_id, codigo)
+    );
+  `);
+
+  // Garante existência da Obra 1 e Almoxarifado 1 padrão para dados existentes
+  let obraPadrao = db.prepare('SELECT id FROM obras ORDER BY id ASC LIMIT 1').get();
+  if (!obraPadrao) {
+    const infoObra = db.prepare(`
+      INSERT INTO obras (codigo, nome, cidade_uf, responsavel, status, observacoes)
+      VALUES ('OBR-001', 'Obra Principal', 'Matriz / Canteiro Inicial', 'Jozivam Silva', 'ATIVA', 'Obra inicial criada automaticamente')
+    `).run();
+    obraPadrao = { id: infoObra.lastInsertRowid };
+  }
+
+  let almoxPadrao = db.prepare('SELECT id FROM almoxarifados WHERE obra_id = ? ORDER BY id ASC LIMIT 1').get(obraPadrao.id);
+  if (!almoxPadrao) {
+    const infoAlmox = db.prepare(`
+      INSERT INTO almoxarifados (obra_id, codigo, nome, responsavel, localizacao, status)
+      VALUES (?, 'ALM-001', 'Almoxarifado Central', 'Jozivam Silva', 'Canteiro Principal', 'ATIVO')
+    `).run(obraPadrao.id);
+    almoxPadrao = { id: infoAlmox.lastInsertRowid };
+  }
+
+  // Adiciona colunas obra_id / almoxarifado_id em produtos, movimentacoes, colaboradores e requisicoes
+  const tabelasComObra = ['produtos', 'movimentacoes', 'colaboradores', 'requisicoes'];
+  tabelasComObra.forEach((tabela) => {
+    const existe = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(tabela);
+    if (!existe) return;
+    const cols = db.prepare(`PRAGMA table_info(${tabela})`).all().map(c => c.name);
+    if (!cols.includes('obra_id')) {
+      db.exec(`ALTER TABLE ${tabela} ADD COLUMN obra_id INTEGER`);
+    }
+    if (!cols.includes('almoxarifado_id')) {
+      db.exec(`ALTER TABLE ${tabela} ADD COLUMN almoxarifado_id INTEGER`);
+    }
+  });
+
+  // Permite o mesmo SKU existir em almoxarifados/obras diferentes (UNIQUE(sku, almoxarifado_id))
+  const prodSql = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'produtos'").get()?.sql || '';
+  if (prodSql && /sku\s+TEXT\s+UNIQUE/i.test(prodSql)) {
+    db.exec(`
+      PRAGMA foreign_keys = OFF;
+      CREATE TABLE produtos_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sku TEXT,
+        nome TEXT,
+        categoria TEXT DEFAULT 'Geral',
+        marca TEXT,
+        unidade_medida TEXT DEFAULT 'UN',
+        quantidade INTEGER NOT NULL DEFAULT 0,
+        estoque_minimo INTEGER NOT NULL DEFAULT 0,
+        preco_unitario REAL DEFAULT 0.0,
+        localizacao TEXT,
+        tamanho TEXT,
+        cor TEXT,
+        peso TEXT,
+        numero_serie TEXT,
+        ca TEXT,
+        patrimonio TEXT,
+        tag TEXT,
+        observacao TEXT,
+        condicao TEXT DEFAULT 'NOVO',
+        obra_id INTEGER,
+        almoxarifado_id INTEGER,
+        criado_em DATETIME DEFAULT (datetime('now', 'localtime')),
+        atualizado_em DATETIME DEFAULT (datetime('now', 'localtime')),
+        UNIQUE(sku, almoxarifado_id)
+      );
+      INSERT INTO produtos_new (
+        id, sku, nome, categoria, marca, unidade_medida, quantidade, estoque_minimo,
+        preco_unitario, localizacao, tamanho, cor, peso, numero_serie, ca, patrimonio,
+        tag, observacao, condicao, obra_id, almoxarifado_id, criado_em, atualizado_em
+      )
+      SELECT
+        id, sku, nome, categoria, marca, unidade_medida, quantidade, estoque_minimo,
+        preco_unitario, localizacao, tamanho, cor, peso, numero_serie, ca, patrimonio,
+        tag, observacao, condicao,
+        COALESCE(obra_id, ${obraPadrao.id}),
+        COALESCE(almoxarifado_id, ${almoxPadrao.id}),
+        criado_em, atualizado_em
+      FROM produtos;
+      DROP TABLE produtos;
+      ALTER TABLE produtos_new RENAME TO produtos;
+      PRAGMA foreign_keys = ON;
+    `);
+  }
+
+  // Backfill seguro para produtos, movimentações e requisições sem obra/almoxarifado definidos
+  db.prepare('UPDATE produtos SET obra_id = COALESCE(obra_id, ?), almoxarifado_id = COALESCE(almoxarifado_id, ?) WHERE obra_id IS NULL OR almoxarifado_id IS NULL')
+    .run(obraPadrao.id, almoxPadrao.id);
+  db.prepare(`
+    UPDATE movimentacoes
+    SET
+      obra_id = COALESCE(obra_id, (SELECT p.obra_id FROM produtos p WHERE p.id = movimentacoes.produto_id), ?),
+      almoxarifado_id = COALESCE(almoxarifado_id, (SELECT p.almoxarifado_id FROM produtos p WHERE p.id = movimentacoes.produto_id), ?)
+    WHERE obra_id IS NULL OR almoxarifado_id IS NULL
+  `).run(obraPadrao.id, almoxPadrao.id);
+
+  const reqExiste = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'requisicoes'").get();
+  if (reqExiste) {
+    db.prepare(`
+      UPDATE requisicoes
+      SET
+        obra_id = COALESCE(obra_id, (SELECT p.obra_id FROM produtos p WHERE p.id = requisicoes.produto_id), ?),
+        almoxarifado_id = COALESCE(almoxarifado_id, (SELECT p.almoxarifado_id FROM produtos p WHERE p.id = requisicoes.produto_id), ?)
+      WHERE obra_id IS NULL OR almoxarifado_id IS NULL
+    `).run(obraPadrao.id, almoxPadrao.id);
+  }
+
   // Garante que o administrador Jozivam Silva exista se a tabela de colaboradores estiver vazia
   const countColab = db.prepare('SELECT COUNT(*) as total FROM colaboradores').get();
   if (countColab.total === 0) {

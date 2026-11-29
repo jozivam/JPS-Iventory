@@ -1,6 +1,7 @@
 const Dashboard = require('../models/Dashboard');
 const Produto = require('../models/Produto');
 const Colaborador = require('../models/Colaborador');
+const { getEscopoObra } = require('../middleware/obraContext');
 
 class DashboardController {
   /**
@@ -9,10 +10,11 @@ class DashboardController {
   static async index(req, res) {
     try {
       const { sucesso, erro } = req.query;
+      const escopo = getEscopoObra(req);
 
       const [metricas, produtos, colaboradores] = await Promise.all([
-        Dashboard.getMetricasCompletas(),
-        Produto.findAll(),
+        Dashboard.getMetricasCompletas(escopo),
+        Produto.findAll(escopo),
         Colaborador.findAll({ status: 'ATIVO' })
       ]);
 

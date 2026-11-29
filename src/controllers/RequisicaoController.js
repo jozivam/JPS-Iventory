@@ -1,20 +1,22 @@
 const Requisicao = require('../models/Requisicao');
 const Produto = require('../models/Produto');
 const Colaborador = require('../models/Colaborador');
+const { getEscopoObra } = require('../middleware/obraContext');
 
 class RequisicaoController {
   /**
-   * Lista todas as requisições com filtros
+   * Lista todas as requisições com filtros (escopo Obra / Almoxarifado)
    */
   static async index(req, res) {
     try {
       const { status, busca, sucesso, erro } = req.query;
+      const escopo = getEscopoObra(req);
 
       const [requisicoes, produtos, colaboradores, estatisticas] = await Promise.all([
-        Requisicao.findAll({ status: status || 'TODAS' }),
-        Produto.findAll(),
+        Requisicao.findAll({ status: status || 'TODAS', ...escopo }),
+        Produto.findAll(escopo),
         Colaborador.findAll({ status: 'ATIVO' }),
-        Requisicao.getEstatisticas()
+        Requisicao.getEstatisticas(escopo)
       ]);
 
       let listaFiltrada = requisicoes;

@@ -1,6 +1,7 @@
 const Produto = require('../models/Produto');
 const Movimentacao = require('../models/Movimentacao');
 const Colaborador = require('../models/Colaborador');
+const { getEscopoObra } = require('../middleware/obraContext');
 
 class BalcaoController {
   /**
@@ -9,12 +10,13 @@ class BalcaoController {
   static async index(req, res) {
     try {
       const { tipo, produto_id, colaborador_id, sucesso, erro } = req.query;
+      const escopo = getEscopoObra(req);
 
       const [produtos, emprestimosPendentes, estatisticas, ultimosAtendimentos, todosColaboradores] = await Promise.all([
-        Produto.findAll(),
-        Movimentacao.findEmprestimosPendentes(),
-        Movimentacao.getEstatisticasBalcao(),
-        Movimentacao.findAll({ limite: 10 }),
+        Produto.findAll(escopo),
+        Movimentacao.findEmprestimosPendentes(escopo),
+        Movimentacao.getEstatisticasBalcao(escopo),
+        Movimentacao.findAll({ ...escopo, limite: 10 }),
         Colaborador.listarComResumoFicha()
       ]);
 

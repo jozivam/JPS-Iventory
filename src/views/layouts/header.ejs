@@ -51,7 +51,48 @@
           </div>
         </div>
 
-        <div class="topbar-actions">
+        <div class="topbar-actions" style="gap: 0.5rem;">
+          <% if (typeof usuarioLogado !== 'undefined' && usuarioLogado && typeof contextoObra !== 'undefined' && contextoObra) { %>
+            <% if (contextoObra.podeTrocarObra || contextoObra.podeTrocarAlmox) { %>
+              <form action="/contexto/obra" method="POST" id="form-troca-contexto-obra" style="margin: 0; display: inline-flex; align-items: center;">
+                <input type="hidden" name="redirect_to" id="input-ctx-redirect" value="">
+                <div style="position: relative; display: inline-flex; align-items: center;">
+                  <i class="fa-solid <%= contextoObra.modoGlobal ? 'fa-globe' : 'fa-helmet-safety' %>" style="position: absolute; left: 0.65rem; font-size: 0.78rem; color: <%= contextoObra.modoGlobal ? '#4F46E5' : '#0F766E' %>; pointer-events: none;"></i>
+                  <select
+                    name="destino_ctx"
+                    aria-label="Selecionar Obra ou Almoxarifado"
+                    title="Trocar Obra / Almoxarifado ativo"
+                    onchange="document.getElementById('input-ctx-redirect').value = window.location.pathname + window.location.search; this.form.submit();"
+                    style="height: 36px; padding: 0 1.75rem 0 1.95rem; border-radius: 9px; border: 1.5px solid <%= contextoObra.modoGlobal ? '#C7D2FE' : '#99F6E4' %>; background: <%= contextoObra.modoGlobal ? '#EEF2FF' : '#F0FDFA' %>; color: <%= contextoObra.modoGlobal ? '#3730A3' : '#115E59' %>; font-size: 0.78rem; font-weight: 700; cursor: pointer; max-width: 245px; font-family: inherit;"
+                  >
+                    <% if (contextoObra.podeTrocarObra) { %>
+                      <option value="ALL" <%= contextoObra.modoGlobal ? 'selected' : '' %>>Todas as Obras (Geral)</option>
+                    <% } %>
+                    <% (contextoObra.obrasAcessiveis || []).forEach(ob => { %>
+                      <% const alms = ob.almoxarifados || []; %>
+                      <% if (contextoObra.podeTrocarObra || alms.length > 1) { %>
+                        <option value="OBRA:<%= ob.id %>" <%= (String(contextoObra.obraId) === String(ob.id) && !contextoObra.almoxarifadoId) ? 'selected' : '' %>>
+                          🏗️ <%= ob.nome %><%= alms.length > 1 ? ' (Todos Almox.)' : '' %>
+                        </option>
+                      <% } %>
+                      <% alms.forEach(al => { %>
+                        <% if (alms.length > 1 || !contextoObra.podeTrocarObra) { %>
+                          <option value="ALMOX:<%= ob.id %>:<%= al.id %>" <%= (String(contextoObra.almoxarifadoId) === String(al.id)) ? 'selected' : '' %>>
+                            &nbsp;&nbsp;↳ <%= ob.nome %> › <%= al.nome %>
+                          </option>
+                        <% } %>
+                      <% }) %>
+                    <% }) %>
+                  </select>
+                </div>
+              </form>
+            <% } else { %>
+              <span class="status-pill" title="Obra / Almoxarifado vinculado ao seu perfil" style="background: #F0FDFA; color: #115E59; border: 1px solid #99F6E4; font-size: 0.74rem; padding: 0.3rem 0.7rem; display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 700; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                <i class="fa-solid fa-helmet-safety"></i> <%= contextoObra.labelAtivo %>
+              </span>
+            <% } %>
+          <% } %>
+
           <% if (typeof usuarioLogado !== 'undefined' && usuarioLogado && usuarioLogado.nivel_acesso === 'VISUALIZADOR') { %>
             <span class="status-pill" title="Perfil somente consulta" style="background: #E0F2FE; color: #0369A1; border: 1px solid #BAE6FD; font-size: 0.73rem; padding: 0.25rem 0.65rem; display: inline-flex; align-items: center; gap: 0.35rem;">
               <i class="fa-solid fa-eye"></i> Somente Leitura

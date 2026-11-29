@@ -759,6 +759,43 @@
           </div>
         </div>
 
+        <!-- Vínculo de Obra Atual e Almoxarifado (Multi-Obras) -->
+        <% if (typeof contextoObra !== 'undefined' && contextoObra && contextoObra.obras && contextoObra.obras.length > 0) { %>
+          <div class="form-row-responsive" style="margin-bottom: 0.85rem;">
+            <div class="form-group">
+              <label class="form-label" for="form-colab-obra-id">
+                <i class="fa-solid fa-helmet-safety" style="color: #0F766E;"></i> Obra Atual / Acesso
+              </label>
+              <select id="form-colab-obra-id" name="obra_id" class="form-control" onchange="atualizarSelectAlmoxColab(this.value)">
+                <option value="">Sem obra fixa (Global / ADM)</option>
+                <% contextoObra.obras.forEach(ob => { %>
+                  <option value="<%= ob.id %>" <%= (contextoObra.obraId && String(contextoObra.obraId) === String(ob.id)) ? 'selected' : '' %>>
+                    <%= ob.codigo %> — <%= ob.nome %>
+                  </option>
+                <% }) %>
+              </select>
+              <small class="form-help">Define a obra do técnico ou a obra de acesso do Almoxarife/Operador.</small>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="form-colab-almox-id">
+                <i class="fa-solid fa-warehouse" style="color: #0F766E;"></i> Almoxarifado (Opcional)
+              </label>
+              <select id="form-colab-almox-id" name="almoxarifado_id" class="form-control">
+                <option value="">Todos os almoxarifados da obra</option>
+                <% contextoObra.obras.forEach(ob => { %>
+                  <% (ob.almoxarifados || []).forEach(al => { %>
+                    <option value="<%= al.id %>" data-obra-id="<%= ob.id %>">
+                      <%= ob.nome %> › <%= al.nome %> (<%= al.codigo %>)
+                    </option>
+                  <% }) %>
+                <% }) %>
+              </select>
+              <small class="form-help">Deixe vazio para permitir alternar entre almoxarifados da mesma obra.</small>
+            </div>
+          </div>
+        <% } %>
+
         <!-- Seção Nível de Acesso e Credenciais de Login -->
         <div id="form-box-nivel-acesso" style="display: none; background: #EEF2FF; border: 1.5px solid #C7D2FE; border-radius: 8px; padding: 1rem; margin-bottom: 1rem;">
           <label class="form-label" for="form-colab-nivel-acesso" style="font-weight: 700; color: var(--primary); margin-bottom: 0.35rem;">
@@ -1148,7 +1185,31 @@
       toggleFormNivelAcesso('TECNICO');
     }
 
+    const selObra = document.getElementById('form-colab-obra-id');
+    const selAlmox = document.getElementById('form-colab-almox-id');
+    if (selObra) {
+      selObra.value = c.obra_id ? String(c.obra_id) : '';
+      if (typeof atualizarSelectAlmoxColab === 'function') atualizarSelectAlmoxColab(selObra.value);
+    }
+    if (selAlmox) {
+      selAlmox.value = c.almoxarifado_id ? String(c.almoxarifado_id) : '';
+    }
+
     abrirModalSeguro('modal-form-colaborador');
+  }
+
+  function atualizarSelectAlmoxColab(obraId) {
+    const selAlmox = document.getElementById('form-colab-almox-id');
+    if (!selAlmox) return;
+    Array.from(selAlmox.options).forEach((opt, idx) => {
+      if (idx === 0) return;
+      const optObra = opt.getAttribute('data-obra-id') || '';
+      opt.hidden = obraId ? (optObra !== String(obraId)) : false;
+    });
+    const selectedOpt = selAlmox.options[selAlmox.selectedIndex];
+    if (selectedOpt && selectedOpt.hidden) {
+      selAlmox.value = '';
+    }
   }
 
   function fecharModalFormColaborador() {

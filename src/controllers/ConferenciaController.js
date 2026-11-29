@@ -1,6 +1,7 @@
 const xlsx = require('xlsx');
 const Produto = require('../models/Produto');
 const Movimentacao = require('../models/Movimentacao');
+const { getEscopoObra } = require('../middleware/obraContext');
 
 const STOP_WORDS = new Set([
   'DE', 'DA', 'DO', 'DAS', 'DOS', 'E', 'A', 'O', 'AS', 'OS', 'EM', 'NO', 'NA', 'NOS', 'NAS',
@@ -446,7 +447,7 @@ class ConferenciaController {
    */
   static async index(req, res) {
     try {
-      const produtos = await Produto.findAll();
+      const produtos = await Produto.findAll(getEscopoObra(req));
       res.render('conferencia/index', {
         title: 'Conferência de Planilha de Inventário',
         currentPage: 'conferencia',
@@ -481,9 +482,10 @@ class ConferenciaController {
         return res.redirect('/conferencia?erro=' + encodeURIComponent('Não foi possível identificar linhas de itens/descrição na planilha enviada.'));
       }
 
+      const escopo = getEscopoObra(req);
       const [todosProdutos, emprestimosPendentes] = await Promise.all([
-        Produto.findAll(),
-        Movimentacao.findEmprestimosPendentes()
+        Produto.findAll(escopo),
+        Movimentacao.findEmprestimosPendentes(escopo)
       ]);
 
       // Mapa de empréstimos ativos por produto_id (mostra o que está em campo com técnicos!)

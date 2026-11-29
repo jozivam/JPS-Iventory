@@ -2,6 +2,7 @@ const Movimentacao = require('../models/Movimentacao');
 const Produto = require('../models/Produto');
 const Colaborador = require('../models/Colaborador');
 const xlsx = require('xlsx');
+const { getEscopoObra } = require('../middleware/obraContext');
 
 class EstoqueController {
   /**
@@ -37,17 +38,19 @@ class EstoqueController {
         dtFim = formatYMD(hoje);
       }
 
+      const escopo = getEscopoObra(req);
       const filtros = {
         produto_id: produto_id ? parseInt(produto_id, 10) : '',
         tipo: tipo || '',
         data_inicio: dtInicio,
         data_fim: dtFim,
-        periodo: periodo || ''
+        periodo: periodo || '',
+        ...escopo
       };
 
       const [movimentacoes, produtos, colaboradoresRaw] = await Promise.all([
         Movimentacao.findAll(filtros),
-        Produto.findAll(),
+        Produto.findAll(escopo),
         Colaborador.findAll()
       ]);
 

@@ -20,6 +20,7 @@ const FichaController = require('../controllers/FichaController');
 const RelatorioController = require('../controllers/RelatorioController');
 const SuprimentoController = require('../controllers/SuprimentoController');
 const ConferenciaController = require('../controllers/ConferenciaController');
+const ObraController = require('../controllers/ObraController');
 const OfflineSyncController = require('../controllers/OfflineSyncController');
 const { requireAuth, requireRole } = require('../middleware/auth');
 
@@ -39,6 +40,15 @@ router.use(requireAuth);
 
 // --- MINHA CONTA (Alteração da própria senha) ---
 router.post('/minha-conta/senha', AuthController.alterarSenha);
+
+// --- MULTI-OBRAS & MULTI-ALMOXARIFADOS (Seletor Rápido e Gestão Geral ADM) ---
+router.post('/contexto/obra', ObraController.trocarContexto);
+router.get('/obras', requireRole('ADMIN'), ObraController.index);
+router.post('/obras', requireRole('ADMIN'), ObraController.store);
+router.post('/obras/:id/editar', requireRole('ADMIN'), ObraController.update);
+router.post('/obras/almoxarifados', requireRole('ADMIN'), ObraController.storeAlmoxarifado);
+router.post('/obras/almoxarifados/:id/editar', requireRole('ADMIN'), ObraController.updateAlmoxarifado);
+router.post('/obras/transferir', requireRole('ADMIN'), ObraController.transferir);
 
 // --- PÁGINA INICIAL & DASHBOARD (Visão Geral, Saúde do Estoque e Requisições) ---
 router.get('/', DashboardController.index);

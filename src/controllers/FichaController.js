@@ -2,8 +2,13 @@ const xlsx = require('xlsx');
 const Colaborador = require('../models/Colaborador');
 const Movimentacao = require('../models/Movimentacao');
 
-function filtrarMovimentacoesFicha(movimentacoes = [], { busca, tipo } = {}) {
+function filtrarMovimentacoesFicha(movimentacoes = [], { busca, tipo, obra_id } = {}) {
   let lista = Array.isArray(movimentacoes) ? [...movimentacoes] : [];
+
+  if (obra_id && String(obra_id).trim()) {
+    const oid = String(obra_id).trim();
+    lista = lista.filter(m => String(m.obra_id) === oid);
+  }
 
   if (tipo && String(tipo).trim()) {
     const t = String(tipo).trim();
@@ -17,11 +22,18 @@ function filtrarMovimentacoesFicha(movimentacoes = [], { busca, tipo } = {}) {
       (m.produto_sku && m.produto_sku.toLowerCase().includes(b)) ||
       (m.motivo && m.motivo.toLowerCase().includes(b)) ||
       (m.documento_ref && m.documento_ref.toLowerCase().includes(b)) ||
-      (m.responsavel && m.responsavel.toLowerCase().includes(b))
+      (m.responsavel && m.responsavel.toLowerCase().includes(b)) ||
+      (m.obra_nome && m.obra_nome.toLowerCase().includes(b)) ||
+      (m.almoxarifado_nome && m.almoxarifado_nome.toLowerCase().includes(b))
     );
   }
 
   return lista;
+}
+
+function calcularPendenciasOutrasObras(emprestimosAtivos = [], obraAtivaId = null) {
+  if (!obraAtivaId) return [];
+  return (emprestimosAtivos || []).filter(e => e.obra_id && String(e.obra_id) !== String(obraAtivaId));
 }
 
 function formatarDataHoraBR(dateStr) {
@@ -63,16 +75,15 @@ function statusCautelaTexto(m) {
 
 class FichaController {
   /**
-   * Página Principal de Controle de Fichas de Colaboradores
+   * Página Principal de Controle de Fichas Globais de Colaboradores (Inter-Obras)
    */
   static async index(req, res) {
     try {
-      const { colaborador_id, busca, filtro_pendencia, tipo, sucesso, erro } = req.query;
+      const { colaborador_id, busca, filtro_pendencia, tipo, obra_id, sucesso, erro } = req.query;
 
-      // 1. Lista todos os colaboradores com resumos individuais
+      // 1. Lista todos os colaboradores (GLOBAL em toda a empresa!)
       const colaboradoresComResumo = await Colaborador.listarComResumoFicha();
 
-      // Estatísticas gerais consolidadas do módulo de Fichas
       const totalColaboradores = colaboradoresComResumo.length;
       const comPendencia = colaboradoresComResumo.filter(c => c.temPendencia).length;
       const totalFerramentasCauteladas = colaboradoresComResumo.reduce((acc, c) => acc + c.ferramentasEmAberto, 0);
@@ -85,30 +96,37 @@ class FichaController {
         totalSaidasRegistradas
       };
 
-      // 2. Determina se uma ficha individual específica foi aberta
+      // 2. Ficha individual GLOBAL (mostra movimentações e cautelas de TODAS as obras!)
       let colaboradorIdAlvo = colaborador_id ? String(colaborador_id).trim() : null;
       let dadosFicha = null;
+      let pendenciasOutrasObras = [];
 
       if (colaboradorIdAlvo) {
         dadosFicha = await Colaborador.getFicha(colaboradorIdAlvo);
+        const obraAtivaId = req.contextoObra ? req.contextoObra.obraId : null;
+        pendenciasOutrasObras = calcularPendenciasOutrasObras(dadosFicha.emprestimosAtivos, obraAtivaId);
+
         if (dadosFicha && dadosFicha.movimentacoes) {
-          dadosFicha.movimentacoes = filtrarMovimentacoesFicha(dadosFicha.movimentacoes, { busca, tipo });
+          dadosFicha.movimentacoes = filtrarMovimentacoesFicha(dadosFicha.movimentacoes, { busca, tipo, obra_id });
         }
       }
 
       res.render('fichas/index', {
-        title: (dadosFicha && dadosFicha.colaborador) ? `Ficha de ${dadosFicha.colaborador.nome} - Almoxarifado` : 'Controle de Ficha de Colaboradores',
+        title: (dadosFicha && dadosFicha.colaborador) ? `Ficha Global de ${dadosFicha.colaborador.nome} - Almoxarifado` : 'Controle de Ficha de Colaboradores (Global)',
         currentPage: 'fichas',
         colaboradores: colaboradoresComResumo,
         colaboradorAtual: dadosFicha ? dadosFicha.colaborador : null,
         estatisticasFicha: dadosFicha ? dadosFicha.estatisticasFicha : null,
         emprestimosAtivos: dadosFicha ? dadosFicha.emprestimosAtivos : [],
         movimentacoes: dadosFicha ? dadosFicha.movimentacoes : [],
+        resumoPorObra: dadosFicha ? (dadosFicha.resumoPorObra || []) : [],
+        pendenciasOutrasObras,
         estatisticasGerais,
         filtros: {
           colaborador_id: colaboradorIdAlvo || '',
           busca: busca || '',
           tipo: tipo || '',
+          obra_id: obra_id || '',
           filtro_pendencia: filtro_pendencia || ''
         },
         sucesso: sucesso || null,
@@ -126,15 +144,15 @@ class FichaController {
   }
 
   /**
-   * Versão Oficial A4 da Ficha do Colaborador (Exportar PDF / Imprimir e Assinar)
+   * Versão Oficial A4 da Ficha Global do Colaborador (Exportar PDF / Imprimir e Assinar)
    */
   static async pdf(req, res) {
     try {
       const colaboradorId = req.params.colaborador_id;
-      const { busca, tipo, auto_print } = req.query;
+      const { busca, tipo, obra_id, auto_print } = req.query;
 
       const dadosFicha = await Colaborador.getFicha(colaboradorId);
-      const movimentacoes = filtrarMovimentacoesFicha(dadosFicha.movimentacoes, { busca, tipo });
+      const movimentacoes = filtrarMovimentacoesFicha(dadosFicha.movimentacoes, { busca, tipo, obra_id });
 
       const tz = process.env.APP_TIMEZONE || 'America/Cuiaba';
       const agora = new Date();
@@ -145,14 +163,16 @@ class FichaController {
       } catch (_) {}
 
       res.render('fichas/pdf', {
-        title: `Ficha de ${dadosFicha.colaborador.nome} — PDF`,
+        title: `Ficha Global de ${dadosFicha.colaborador.nome} — PDF`,
         colaborador: dadosFicha.colaborador,
         estatisticasFicha: dadosFicha.estatisticasFicha,
         emprestimosAtivos: dadosFicha.emprestimosAtivos || [],
+        resumoPorObra: dadosFicha.resumoPorObra || [],
         movimentacoes,
         filtros: {
           busca: busca || '',
-          tipo: tipo || ''
+          tipo: tipo || '',
+          obra_id: obra_id || ''
         },
         emitidoEm,
         emitidoPor: req.user ? req.user.nome : 'Gestão de Almoxarifado',
@@ -166,18 +186,19 @@ class FichaController {
   }
 
   /**
-   * Exporta a Ficha Individual do Colaborador em Excel (.xlsx) com 3 abas organizadas
+   * Exporta a Ficha Individual Global do Colaborador em Excel (.xlsx) com colunas de Obra e Almoxarifado
    */
   static async exportarExcel(req, res) {
     try {
       const colaboradorId = req.params.colaborador_id;
-      const { busca, tipo } = req.query;
+      const { busca, tipo, obra_id } = req.query;
 
       const dadosFicha = await Colaborador.getFicha(colaboradorId);
       const colab = dadosFicha.colaborador;
       const est = dadosFicha.estatisticasFicha || {};
       const emprestimosAtivos = dadosFicha.emprestimosAtivos || [];
-      const movimentacoes = filtrarMovimentacoesFicha(dadosFicha.movimentacoes, { busca, tipo });
+      const resumoPorObra = dadosFicha.resumoPorObra || [];
+      const movimentacoes = filtrarMovimentacoesFicha(dadosFicha.movimentacoes, { busca, tipo, obra_id });
 
       const wb = xlsx.utils.book_new();
       const addSheet = (nome, rows, widths) => {
@@ -188,20 +209,22 @@ class FichaController {
       };
 
       const resumoRows = [
-        { 'Campo': 'Documento', 'Informação': 'Ficha Individual de Cautela e Entrega de Materiais / EPIs' },
+        { 'Campo': 'Documento', 'Informação': 'Ficha Individual Global de Cautela e Entrega de Materiais / EPIs (Todas as Obras)' },
         { 'Campo': 'Código da Ficha', 'Informação': `FICHA-${String(colab.id).padStart(4, '0')}` },
         { 'Campo': 'Colaborador', 'Informação': colab.nome || '' },
         { 'Campo': 'Matrícula', 'Informação': colab.matricula || 'Não informada' },
         { 'Campo': 'CPF / RG', 'Informação': colab.cpf_rg || 'Não informado' },
         { 'Campo': 'Cargo / Função', 'Informação': colab.cargo || 'Não informado' },
         { 'Campo': 'Departamento / Setor', 'Informação': colab.departamento || 'Geral' },
+        { 'Campo': 'Obra Atual Vinculada', 'Informação': colab.obra_nome || 'Global / Sem obra fixa' },
         { 'Campo': 'Status', 'Informação': colab.status || 'ATIVO' },
         { 'Campo': 'Telefone / WhatsApp', 'Informação': colab.telefone || '-' },
         { 'Campo': 'E-mail', 'Informação': colab.email || '-' },
         { 'Campo': '---', 'Informação': '---' },
-        { 'Campo': 'Ferramentas em Posse (Cautela Ativa)', 'Informação': `${est.totalEmprestimosAtivosQtd || 0} un. (${est.totalEmprestimosPendentesCount || 0} cautela(s))` },
-        { 'Campo': 'Baixas / Consumo (EPIs e Materiais)', 'Informação': `${est.totalSaidasQtd || 0} item(ns)` },
-        { 'Campo': 'Devoluções Realizadas', 'Informação': `${est.totalDevolucoesQtd || 0} item(ns)` },
+        { 'Campo': 'Obras com Histórico na Ficha', 'Informação': resumoPorObra.length },
+        { 'Campo': 'Ferramentas em Posse (Global)', 'Informação': `${est.totalEmprestimosAtivosQtd || 0} un. (${est.totalEmprestimosPendentesCount || 0} cautela(s))` },
+        { 'Campo': 'Baixas / Consumo (Global)', 'Informação': `${est.totalSaidasQtd || 0} item(ns)` },
+        { 'Campo': 'Devoluções Realizadas (Global)', 'Informação': `${est.totalDevolucoesQtd || 0} item(ns)` },
         { 'Campo': 'Total de Lançamentos Listados', 'Informação': movimentacoes.length },
         { 'Campo': '---', 'Informação': '---' },
         { 'Campo': 'Assinatura Digital do Colaborador', 'Informação': colab.assinatura_colaborador ? `Assinado em ${formatarDataHoraBR(colab.assinatura_colaborador_em)}` : 'Pendente / Assinar no PDF' },
@@ -210,12 +233,23 @@ class FichaController {
         { 'Campo': 'Data / Hora de Emissão', 'Informação': formatarDataHoraBR(new Date().toISOString()) }
       ];
 
+      const porObraRows = resumoPorObra.map(o => ({
+        'Código Obra': o.obra_codigo || '',
+        'Obra / Canteiro': o.obra_nome || '',
+        'Ferramentas em Posse': o.cautelasAbertasQtd || 0,
+        'Baixas / Consumo': o.saidasQtd || 0,
+        'Devoluções': o.devolucoesQtd || 0,
+        'Total de Lançamentos': o.totalLancamentos || 0,
+        'Situação na Obra': (o.cautelasAbertasQtd > 0) ? 'PENDENTE DEVOLUÇÃO' : 'REGULAR'
+      }));
+
       const cautelasRows = emprestimosAtivos.map(emp => ({
+        'Obra / Canteiro': emp.obra_nome || 'Obra Principal',
+        'Almoxarifado': emp.almoxarifado_nome || 'Almoxarifado Central',
         'Data Retirada': formatarDataHoraBR(emp.criado_em),
         'SKU': emp.produto_sku || '',
         'Ferramenta / Equipamento': emp.produto_nome || '',
         'Categoria': emp.produto_categoria || '',
-        'Marca': emp.produto_marca || '',
         'Quantidade': Number(emp.quantidade || 0),
         'Unidade': emp.produto_unidade || 'UN',
         'Atendente': emp.responsavel || 'Almoxarife',
@@ -225,11 +259,12 @@ class FichaController {
 
       const extratoRows = movimentacoes.map(m => ({
         'Data & Hora': formatarDataHoraBR(m.criado_em),
+        'Obra / Canteiro': m.obra_nome || 'Obra Principal',
+        'Almoxarifado': m.almoxarifado_nome || 'Almoxarifado Central',
         'Operação': m.tipo || '',
         'SKU': m.produto_sku || '',
         'Produto / Material': m.produto_nome || '',
         'Categoria': m.produto_categoria || '',
-        'Marca': m.produto_marca || '',
         'Quantidade': Number(m.quantidade || 0),
         'Unidade': m.produto_unidade || 'UN',
         'Atendente': m.responsavel || 'Almoxarife',
@@ -238,16 +273,17 @@ class FichaController {
         'Situação / Cautela': statusCautelaTexto(m)
       }));
 
-      addSheet('Resumo da Ficha', resumoRows, [38, 52]);
-      addSheet('Ferramentas em Posse', cautelasRows, [18, 16, 40, 20, 16, 12, 10, 22, 30, 16]);
-      addSheet('Extrato da Ficha', extratoRows, [18, 14, 16, 40, 20, 16, 12, 10, 22, 34, 16, 22]);
+      addSheet('Resumo da Ficha', resumoRows, [38, 56]);
+      addSheet('Histórico por Obra', porObraRows, [14, 34, 22, 18, 14, 20, 22]);
+      addSheet('Ferramentas em Posse', cautelasRows, [24, 22, 18, 16, 38, 18, 12, 10, 22, 28, 16]);
+      addSheet('Extrato da Ficha', extratoRows, [18, 24, 22, 14, 16, 38, 18, 12, 10, 22, 32, 16, 22]);
 
       const buffer = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
       const hoje = new Date().toISOString().split('T')[0];
       const nomeSlug = slugArquivo(colab.nome);
 
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      res.setHeader('Content-Disposition', `attachment; filename="ficha_${nomeSlug}_${hoje}.xlsx"`);
+      res.setHeader('Content-Disposition', `attachment; filename="ficha_global_${nomeSlug}_${hoje}.xlsx"`);
       res.setHeader('Cache-Control', 'no-store');
       res.send(buffer);
     } catch (error) {

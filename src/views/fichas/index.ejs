@@ -40,6 +40,7 @@
         const qsFicha = new URLSearchParams();
         if (filtros && filtros.busca) qsFicha.set('busca', filtros.busca);
         if (filtros && filtros.tipo) qsFicha.set('tipo', filtros.tipo);
+        if (filtros && filtros.obra_id) qsFicha.set('obra_id', filtros.obra_id);
         const qsFichaStr = qsFicha.toString() ? '?' + qsFicha.toString() : '';
       %>
       <a href="/balcao?colaborador_id=<%= colaboradorAtual.id %>&colaborador_nome=<%= encodeURIComponent(colaboradorAtual.nome) %>" class="btn btn-primary" title="Fazer novo lançamento no balcão para este colaborador">
@@ -505,6 +506,56 @@
 
   </div>
 
+  <!-- Alerta Inter-Obras: Cautelas Pendentes em Outra Obra -->
+  <% if (typeof pendenciasOutrasObras !== 'undefined' && pendenciasOutrasObras && pendenciasOutrasObras.length > 0) { %>
+    <div class="alert" style="background: #FEF3C7; border: 1.5px solid #F59E0B; color: #92400E; margin-bottom: 1.25rem;">
+      <div>
+        <i class="fa-solid fa-triangle-exclamation" style="color: #D97706; margin-right: 6px;"></i>
+        <strong>Atenção — Pendência em Outra Obra:</strong> Este colaborador possui
+        <strong><%= pendenciasOutrasObras.reduce((acc, e) => acc + Number(e.quantidade || 0), 0) %> ferramenta(s) em aberto</strong>
+        retirada(s) em outra(s) obra(s):
+        <strong><%= [...new Set(pendenciasOutrasObras.map(e => `${e.obra_nome} (${e.almoxarifado_nome})`))].join(', ') %></strong>.
+      </div>
+    </div>
+  <% } %>
+
+  <!-- Histórico Global por Obra (Permite ver rapidamente a situação do colaborador em cada canteiro) -->
+  <% if (typeof resumoPorObra !== 'undefined' && resumoPorObra && resumoPorObra.length > 0) { %>
+    <div class="table-card hide-on-print" style="padding: 0.95rem 1.25rem; margin-bottom: 1.25rem;">
+      <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.65rem;">
+        <div style="font-size: 0.8rem; font-weight: 800; color: var(--text-main); display: flex; align-items: center; gap: 0.45rem;">
+          <i class="fa-solid fa-globe" style="color: var(--primary);"></i>
+          Ficha Global — Histórico por Obra (<%= resumoPorObra.length %> obra(s) com registro)
+        </div>
+        <span style="font-size: 0.72rem; color: var(--text-muted);">Clique em uma obra para filtrar o extrato abaixo</span>
+      </div>
+      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        <a
+          href="/fichas?colaborador_id=<%= colaboradorAtual.id %><%= filtros.tipo ? '&tipo=' + encodeURIComponent(filtros.tipo) : '' %><%= filtros.busca ? '&busca=' + encodeURIComponent(filtros.busca) : '' %>"
+          class="btn btn-sm <%= !filtros.obra_id ? 'btn-primary' : 'btn-outline' %>"
+          style="font-weight: 700;"
+        >
+          <i class="fa-solid fa-layer-group"></i> Todas as Obras (<%= estatisticasFicha ? estatisticasFicha.totalLancamentos : 0 %>)
+        </a>
+        <% resumoPorObra.forEach(ro => { %>
+          <a
+            href="/fichas?colaborador_id=<%= colaboradorAtual.id %>&obra_id=<%= ro.obra_id %><%= filtros.tipo ? '&tipo=' + encodeURIComponent(filtros.tipo) : '' %><%= filtros.busca ? '&busca=' + encodeURIComponent(filtros.busca) : '' %>"
+            class="btn btn-sm <%= String(filtros.obra_id) === String(ro.obra_id) ? 'btn-primary' : 'btn-outline' %>"
+            style="font-weight: 700; <%= ro.cautelasAbertasQtd > 0 && String(filtros.obra_id) !== String(ro.obra_id) ? 'border-color: #F59E0B; color: #B45309; background: #FFFBEB;' : '' %>"
+          >
+            <i class="fa-solid fa-helmet-safety"></i> <%= ro.obra_nome %>
+            • <%= ro.saidasQtd %> baixa(s)
+            <% if (ro.cautelasAbertasQtd > 0) { %>
+              <span style="margin-left: 3px; font-weight: 800;">(⚠️ <%= ro.cautelasAbertasQtd %> em posse)</span>
+            <% } else { %>
+              <span style="margin-left: 3px; opacity: 0.8;">(✅ regular)</span>
+            <% } %>
+          </a>
+        <% }) %>
+      </div>
+    </div>
+  <% } %>
+
   <!-- Ferramentas Atualmente em Posse (Cautela Ativa) -->
   <div class="table-card" style="margin-bottom: 1.25rem; padding: 1.25rem;">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem;">
@@ -527,6 +578,14 @@
               <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 2px;">
                 <span style="font-family: var(--font-mono); font-weight: 700;"><%= emp.produto_sku %></span> • Retirado: <strong><%= emp.quantidade %> <%= emp.produto_unidade %></strong>
               </div>
+              <% if (emp.obra_nome) { %>
+                <% const ehOutraObraEmp = (typeof contextoObra !== 'undefined' && contextoObra && contextoObra.obraId && String(emp.obra_id) !== String(contextoObra.obraId)); %>
+                <div style="margin-top: 3px;">
+                  <span style="font-size: 0.7rem; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: <%= ehOutraObraEmp ? '#FEF3C7' : '#F0FDFA' %>; color: <%= ehOutraObraEmp ? '#B45309' : '#0F766E' %>; border: 1px solid <%= ehOutraObraEmp ? '#FCD34D' : '#99F6E4' %>;">
+                    <i class="fa-solid fa-helmet-safety"></i> <%= emp.obra_nome %><% if (emp.almoxarifado_nome) { %> › <%= emp.almoxarifado_nome %><% } %><%= ehOutraObraEmp ? ' (Outra Obra)' : '' %>
+                  </span>
+                </div>
+              <% } %>
               <div style="font-size: 0.72rem; color: var(--text-dim); margin-top: 3px;">
                 <i class="fa-regular fa-calendar"></i> <span class="data-hora-local" data-timestamp="<%= emp.criado_em %>"><%= formatDate(emp.criado_em) %></span>
                 <% if (emp.responsavel) { %> • Por: <%= emp.responsavel %><% } %>
@@ -665,6 +724,14 @@
                     <% if (m.produto_categoria) { %> • <%= m.produto_categoria %><% } %>
                     <% if (m.produto_marca) { %> • <%= m.produto_marca %><% } %>
                   </div>
+                  <% if (m.obra_nome) { %>
+                    <% const ehOutraObraMov = (typeof contextoObra !== 'undefined' && contextoObra && contextoObra.obraId && String(m.obra_id) !== String(contextoObra.obraId)); %>
+                    <div style="margin-top: 3px;">
+                      <span style="font-size: 0.69rem; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: <%= ehOutraObraMov ? '#FEF3C7' : '#F0FDFA' %>; color: <%= ehOutraObraMov ? '#B45309' : '#0F766E' %>; border: 1px solid <%= ehOutraObraMov ? '#FCD34D' : '#99F6E4' %>;">
+                        <i class="fa-solid fa-helmet-safety"></i> <%= m.obra_nome %><% if (m.almoxarifado_nome) { %> › <%= m.almoxarifado_nome %><% } %><%= ehOutraObraMov ? ' • Outra Obra' : '' %>
+                      </span>
+                    </div>
+                  <% } %>
                 </td>
 
                 <!-- Quantidade -->

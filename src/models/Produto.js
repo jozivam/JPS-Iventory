@@ -1,9 +1,26 @@
 const db = require('../../config/database');
 const { supabase } = require('../../config/supabase');
+const Obra = require('./Obra');
 
 const isVercel = !!process.env.VERCEL;
 const isSupabaseDriver = process.env.DB_DRIVER === 'supabase';
 const useSupabase = isVercel || isSupabaseDriver;
+
+function enriquecerProdutoComObra(p, { obraById, almoxById, padrao }) {
+  const oid = p.obra_id ? Number(p.obra_id) : padrao.obra_id;
+  const aid = p.almoxarifado_id ? Number(p.almoxarifado_id) : padrao.almoxarifado_id;
+  const obraObj = obraById.get(String(oid)) || padrao.obra;
+  const almoxObj = almoxById.get(String(aid)) || padrao.almoxarifado;
+  return {
+    ...p,
+    obra_id: oid,
+    almoxarifado_id: aid,
+    obra_nome: obraObj ? obraObj.nome : 'Obra Principal',
+    obra_codigo: obraObj ? obraObj.codigo : 'OBR-001',
+    almoxarifado_nome: almoxObj ? almoxObj.nome : 'Almoxarifado Central',
+    almoxarifado_codigo: almoxObj ? almoxObj.codigo : 'ALM-001'
+  };
+}
 
 class Produto {
   /**
@@ -20,10 +37,11 @@ class Produto {
   }
 
   /**
-   * Lista todos os produtos com filtros opcionais
+   * Lista todos os produtos com filtros opcionais (incluindo escopo Multi-Obras / Multi-Almoxarifados)
    */
-  static async findAll({ busca, categoria, status } = {}) {
+  static async findAll({ busca, categoria, status, obra_id, almoxarifado_id } = {}) {
     const catFiltroNorm = categoria && categoria.trim() ? Produto.normalizarCategoria(categoria) : '';
+    const [{ obraById, almoxById }, padrao] = await Promise.all([Obra.getMapas(), Obra.getPadrao()]);
 
     if (useSupabase && supabase) {
       let q = supabase.from('produtos').select('*');
@@ -47,12 +65,18 @@ class Produto {
         return [];
       }
 
-      let list = (data || []).map(p => ({
+      let list = (data || []).map(p => enriquecerProdutoComObra({
         ...p,
         categoria: Produto.normalizarCategoria(p.categoria),
         status_estoque: Number(p.quantidade) === 0 ? 'CRITICO' : (Number(p.quantidade) <= Number(p.estoque_minimo) ? 'BAIXO' : 'NORMAL')
-      }));
+      }, { obraById, almoxById, padrao }));
 
+      if (obra_id) {
+        list = list.filter(p => String(p.obra_id) === String(obra_id));
+      }
+      if (almoxarifado_id) {
+        list = list.filter(p => String(p.almoxarifado_id) === String(almoxarifado_id));
+      }
       if (status) {
         list = list.filter(p => p.status_estoque === status);
       }
@@ -101,6 +125,18 @@ class Produto {
       }
     }
 
+    if (obra_id) {
+      sql += ` AND COALESCE(p.obra_id, @padrao_obra) = @obra_id`;
+      params.obra_id = parseInt(obra_id, 10);
+      params.padrao_obra = padrao.obra_id;
+    }
+
+    if (almoxarifado_id) {
+      sql += ` AND COALESCE(p.almoxarifado_id, @padrao_almox) = @almoxarifado_id`;
+      params.almoxarifado_id = parseInt(almoxarifado_id, 10);
+      params.padrao_almox = padrao.almoxarifado_id;
+    }
+
     if (status) {
       if (status === 'NORMAL') {
         sql += ` AND p.quantidade > p.estoque_minimo`;
@@ -113,24 +149,26 @@ class Produto {
 
     sql += ` ORDER BY p.id DESC`;
 
-    return db.prepare(sql).all(params).map(p => ({
+    return db.prepare(sql).all(params).map(p => enriquecerProdutoComObra({
       ...p,
       categoria: Produto.normalizarCategoria(p.categoria)
-    }));
+    }, { obraById, almoxById, padrao }));
   }
 
   /**
    * Busca um produto por ID
    */
   static async findById(id) {
+    const [{ obraById, almoxById }, padrao] = await Promise.all([Obra.getMapas(), Obra.getPadrao()]);
+
     if (useSupabase && supabase) {
       const { data, error } = await supabase.from('produtos').select('*').eq('id', id).maybeSingle();
       if (error || !data) return null;
-      return {
+      return enriquecerProdutoComObra({
         ...data,
         categoria: Produto.normalizarCategoria(data.categoria),
         status_estoque: Number(data.quantidade) === 0 ? 'CRITICO' : (Number(data.quantidade) <= Number(data.estoque_minimo) ? 'BAIXO' : 'NORMAL')
-      };
+      }, { obraById, almoxById, padrao });
     }
 
     if (!db) return null;
@@ -148,24 +186,29 @@ class Produto {
     `;
     const prod = db.prepare(sql).get(id);
     if (!prod) return null;
-    return {
+    return enriquecerProdutoComObra({
       ...prod,
       categoria: Produto.normalizarCategoria(prod.categoria)
-    };
+    }, { obraById, almoxById, padrao });
   }
 
   /**
-   * Busca produto por código SKU
+   * Busca produto por código SKU (respeitando escopo do almoxarifado se informado)
    */
-  static async findBySku(sku) {
+  static async findBySku(sku, { almoxarifado_id } = {}) {
     if (!sku) return null;
 
     if (useSupabase && supabase) {
-      const { data, error } = await supabase.from('produtos').select('*').ilike('sku', sku.trim()).maybeSingle();
-      return data || null;
+      let q = supabase.from('produtos').select('*').ilike('sku', sku.trim());
+      if (almoxarifado_id) q = q.eq('almoxarifado_id', parseInt(almoxarifado_id, 10));
+      const { data } = await q.limit(1);
+      return (data && data.length > 0) ? data[0] : null;
     }
 
     if (!db) return null;
+    if (almoxarifado_id) {
+      return db.prepare('SELECT * FROM produtos WHERE UPPER(sku) = UPPER(?) AND almoxarifado_id = ?').get(sku, parseInt(almoxarifado_id, 10));
+    }
     return db.prepare('SELECT * FROM produtos WHERE UPPER(sku) = UPPER(?)').get(sku);
   }
 
@@ -217,9 +260,25 @@ class Produto {
   }
 
   /**
-   * Cadastra um novo produto
+   * Cadastra um novo produto vinculado à Obra / Almoxarifado
    */
   static async create(dados) {
+    const padrao = await Obra.getPadrao();
+    let almoxId = dados.almoxarifado_id ? parseInt(dados.almoxarifado_id, 10) : null;
+    let obraId = dados.obra_id ? parseInt(dados.obra_id, 10) : null;
+
+    if (almoxId && !obraId) {
+      const almObj = await Obra.findAlmoxarifadoById(almoxId);
+      if (almObj) obraId = Number(almObj.obra_id);
+    }
+    if (!obraId) obraId = padrao.obra_id;
+    if (!almoxId) {
+      const obraObj = await Obra.findById(obraId);
+      almoxId = (obraObj && obraObj.almoxarifados && obraObj.almoxarifados[0])
+        ? Number(obraObj.almoxarifados[0].id)
+        : padrao.almoxarifado_id;
+    }
+
     const nomeFormatado = dados.nome && dados.nome.trim() ? dados.nome.trim() : 'Item sem descrição';
     const skuFormatado = dados.sku && dados.sku.trim() 
       ? dados.sku.trim().toUpperCase() 
@@ -243,11 +302,17 @@ class Produto {
       patrimonio: dados.patrimonio && dados.patrimonio.trim() ? dados.patrimonio.trim() : null,
       tag: dados.tag && dados.tag.trim() ? dados.tag.trim().toUpperCase() : null,
       observacao: dados.observacao && dados.observacao.trim() ? dados.observacao.trim() : null,
-      condicao: dados.condicao && dados.condicao.trim() ? dados.condicao.trim().toUpperCase() : 'NOVO'
+      condicao: dados.condicao && dados.condicao.trim() ? dados.condicao.trim().toUpperCase() : 'NOVO',
+      obra_id: obraId,
+      almoxarifado_id: almoxId
     };
 
     if (useSupabase && supabase) {
-      const { data, error } = await supabase.from('produtos').insert(payload).select().single();
+      let { data, error } = await supabase.from('produtos').insert(payload).select().single();
+      if (error && (String(error.message || '').includes('column') || error.code === 'PGRST204')) {
+        const { obra_id: _o, almoxarifado_id: _a, ...legacyPayload } = payload;
+        ({ data, error } = await supabase.from('produtos').insert(legacyPayload).select().single());
+      }
       if (error) throw new Error('Falha ao cadastrar no Supabase: ' + error.message);
       return data.id;
     }
@@ -258,11 +323,13 @@ class Produto {
       INSERT INTO produtos (
         sku, nome, categoria, marca, unidade_medida, quantidade, 
         estoque_minimo, preco_unitario, localizacao,
-        tamanho, cor, peso, numero_serie, ca, patrimonio, tag, observacao, condicao
+        tamanho, cor, peso, numero_serie, ca, patrimonio, tag, observacao, condicao,
+        obra_id, almoxarifado_id
       ) VALUES (
         @sku, @nome, @categoria, @marca, @unidade_medida, @quantidade, 
         @estoque_minimo, @preco_unitario, @localizacao,
-        @tamanho, @cor, @peso, @numero_serie, @ca, @patrimonio, @tag, @observacao, @condicao
+        @tamanho, @cor, @peso, @numero_serie, @ca, @patrimonio, @tag, @observacao, @condicao,
+        @obra_id, @almoxarifado_id
       )
     `);
 
@@ -296,14 +363,29 @@ class Produto {
       condicao: dados.condicao && dados.condicao.trim() ? dados.condicao.trim().toUpperCase() : (dados.condicao_atual || 'NOVO')
     };
 
+    if (dados.almoxarifado_id) {
+      const almObj = await Obra.findAlmoxarifadoById(parseInt(dados.almoxarifado_id, 10));
+      if (almObj) {
+        payload.almoxarifado_id = Number(almObj.id);
+        payload.obra_id = Number(almObj.obra_id);
+      }
+    } else if (dados.obra_id) {
+      payload.obra_id = parseInt(dados.obra_id, 10);
+    }
+
     if (useSupabase && supabase) {
-      const { error } = await supabase.from('produtos').update(payload).eq('id', id);
+      let { error } = await supabase.from('produtos').update(payload).eq('id', id);
+      if (error && (String(error.message || '').includes('column') || error.code === 'PGRST204')) {
+        const { obra_id: _o, almoxarifado_id: _a, ...legacyPayload } = payload;
+        ({ error } = await supabase.from('produtos').update(legacyPayload).eq('id', id));
+      }
       if (error) throw new Error('Falha ao atualizar no Supabase: ' + error.message);
       return true;
     }
 
     if (!db) throw new Error('Banco de dados não disponível');
 
+    const extraObraSql = payload.almoxarifado_id ? ', obra_id = @obra_id, almoxarifado_id = @almoxarifado_id' : (payload.obra_id ? ', obra_id = @obra_id' : '');
     const stmt = db.prepare(`
       UPDATE produtos SET
         sku = @sku,
@@ -323,7 +405,8 @@ class Produto {
         patrimonio = @patrimonio,
         tag = @tag,
         observacao = @observacao,
-        condicao = @condicao,
+        condicao = @condicao
+        ${extraObraSql},
         atualizado_em = datetime('now', 'localtime')
       WHERE id = @id
     `);
@@ -346,46 +429,24 @@ class Produto {
   }
 
   /**
-   * Retorna estatísticas gerais do inventário
+   * Retorna estatísticas gerais do inventário (respeitando escopo Obra / Almoxarifado)
    */
-  static async getEstatisticas() {
-    if (useSupabase && supabase) {
-      const { data, error } = await supabase.from('produtos').select('quantidade, estoque_minimo, preco_unitario');
-      if (error || !data) {
-        return { total_itens: 0, total_unidades: 0, valor_patrimonial: 0, inStockCount: 0, lowStockCount: 0, outOfStockCount: 0 };
-      }
-      return {
-        total_itens: data.length,
-        total_unidades: data.reduce((acc, p) => acc + Number(p.quantidade || 0), 0),
-        valor_patrimonial: data.reduce((acc, p) => acc + (Number(p.quantidade || 0) * Number(p.preco_unitario || 0)), 0),
-        inStockCount: data.filter(p => Number(p.quantidade || 0) > Number(p.estoque_minimo || 0)).length,
-        lowStockCount: data.filter(p => Number(p.quantidade || 0) > 0 && Number(p.quantidade || 0) <= Number(p.estoque_minimo || 0)).length,
-        outOfStockCount: data.filter(p => Number(p.quantidade || 0) === 0).length
-      };
-    }
-
-    if (!db) {
-      return { total_itens: 0, total_unidades: 0, valor_patrimonial: 0, inStockCount: 0, lowStockCount: 0, outOfStockCount: 0 };
-    }
-
-    const stats = db.prepare(`
-      SELECT 
-        COUNT(*) as total_itens,
-        COALESCE(SUM(quantidade), 0) as total_unidades,
-        COALESCE(SUM(quantidade * preco_unitario), 0) as valor_patrimonial,
-        COALESCE(SUM(CASE WHEN quantidade > estoque_minimo THEN 1 ELSE 0 END), 0) as inStockCount,
-        COALESCE(SUM(CASE WHEN quantidade > 0 AND quantidade <= estoque_minimo THEN 1 ELSE 0 END), 0) as lowStockCount,
-        COALESCE(SUM(CASE WHEN quantidade = 0 THEN 1 ELSE 0 END), 0) as outOfStockCount
-      FROM produtos
-    `).get();
-
-    return stats;
+  static async getEstatisticas({ obra_id, almoxarifado_id } = {}) {
+    const lista = await this.findAll({ obra_id, almoxarifado_id });
+    return {
+      total_itens: lista.length,
+      total_unidades: lista.reduce((acc, p) => acc + Number(p.quantidade || 0), 0),
+      valor_patrimonial: lista.reduce((acc, p) => acc + (Number(p.quantidade || 0) * Number(p.preco_unitario || 0)), 0),
+      inStockCount: lista.filter(p => Number(p.quantidade || 0) > Number(p.estoque_minimo || 0)).length,
+      lowStockCount: lista.filter(p => Number(p.quantidade || 0) > 0 && Number(p.quantidade || 0) <= Number(p.estoque_minimo || 0)).length,
+      outOfStockCount: lista.filter(p => Number(p.quantidade || 0) === 0).length
+    };
   }
 
   /**
    * Retorna lista de categorias cadastradas, sempre incluindo "Outros"
    */
-  static async getCategorias() {
+  static async getCategorias({ obra_id, almoxarifado_id } = {}) {
     const categoriasBase = [
       'Ferramentas',
       'Consumíveis',
@@ -396,29 +457,11 @@ class Produto {
       'Suprimentos'
     ];
 
-    if (useSupabase && supabase) {
-      const { data } = await supabase.from('produtos').select('categoria');
-      const cats = (data || [])
-        .map(r => Produto.normalizarCategoria(r.categoria))
-        .filter(c => c && c !== 'Outros');
-      const todas = Array.from(new Set([...categoriasBase, ...cats]));
-      return [...todas, 'Outros'];
-    }
-
-    if (!db) return [...categoriasBase, 'Outros'];
-
-    const rows = db.prepare(`
-      SELECT DISTINCT categoria 
-      FROM produtos 
-      WHERE categoria IS NOT NULL AND TRIM(categoria) != ''
-      ORDER BY categoria ASC
-    `).all();
-
-    const doBanco = rows
-      .map(r => Produto.normalizarCategoria(r.categoria))
+    const lista = await this.findAll({ obra_id, almoxarifado_id });
+    const doBanco = lista
+      .map(p => Produto.normalizarCategoria(p.categoria))
       .filter(c => c && c !== 'Outros');
     const todas = Array.from(new Set([...categoriasBase, ...doBanco]));
-
     return [...todas, 'Outros'];
   }
 

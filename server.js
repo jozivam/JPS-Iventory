@@ -7,6 +7,7 @@ require('./config/database');
 
 const webRoutes = require('./src/routes/web');
 const { carregarUsuario } = require('./src/middleware/auth');
+const { carregarContextoObra, getEscopoObra } = require('./src/middleware/obraContext');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -85,13 +86,16 @@ app.use((req, res, next) => {
 // Carrega usuário autenticado em req.user e res.locals.usuarioLogado
 app.use(carregarUsuario);
 
-// Contagem global de requisições pendentes para exibição de badge de alerta na navegação
+// Carrega contexto Multi-Obras e Multi-Almoxarifados (seletor global na Topbar)
+app.use(carregarContextoObra);
+
+// Contagem global de requisições pendentes (respeitando a obra/almoxarifado ativo)
 app.use(async (req, res, next) => {
   res.locals.totalRequisicoesPendentes = 0;
   if (req.user && !req.path.startsWith('/api') && !req.path.startsWith('/css') && !req.path.startsWith('/js') && !req.path.endsWith('.ico')) {
     try {
       const Requisicao = require('./src/models/Requisicao');
-      const stats = await Requisicao.getEstatisticas();
+      const stats = await Requisicao.getEstatisticas(getEscopoObra(req));
       res.locals.totalRequisicoesPendentes = stats.pendentes || 0;
     } catch (_) {}
   }

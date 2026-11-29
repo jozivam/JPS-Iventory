@@ -28,7 +28,9 @@ function sanitizarUsuario(colab) {
     tipo_perfil: colab.tipo_perfil,
     nivel_acesso: colab.nivel_acesso,
     status: colab.status,
-    login: colab.login || ''
+    login: colab.login || '',
+    obra_id: colab.obra_id ? Number(colab.obra_id) : null,
+    almoxarifado_id: colab.almoxarifado_id ? Number(colab.almoxarifado_id) : null
   };
 }
 

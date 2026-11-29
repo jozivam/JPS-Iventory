@@ -2,6 +2,7 @@ const xlsx = require('xlsx');
 const Produto = require('../models/Produto');
 const Movimentacao = require('../models/Movimentacao');
 const db = require('../../config/database');
+const { getEscopoObra } = require('../middleware/obraContext');
 
 function montarUrlRetornoProdutos(req, chaveMsg, textoMsg) {
   const params = new URLSearchParams();
@@ -42,6 +43,7 @@ class ProdutoController {
   static async index(req, res) {
     try {
       const { busca, categoria, status, sucesso, erro } = req.query;
+      const escopo = getEscopoObra(req);
 
       const filtros = {
         busca: busca || '',
@@ -49,9 +51,11 @@ class ProdutoController {
         status: status || ''
       };
 
-      const produtos = await Produto.findAll(filtros);
-      const estatisticas = await Produto.getEstatisticas();
-      const categorias = await Produto.getCategorias();
+      const [produtos, estatisticas, categorias] = await Promise.all([
+        Produto.findAll({ ...filtros, ...escopo }),
+        Produto.getEstatisticas(escopo),
+        Produto.getCategorias(escopo)
+      ]);
 
       res.render('produtos/index', {
         title: 'Inventário de Produtos',
@@ -117,9 +121,13 @@ class ProdutoController {
         categoriaFinal = categoria_personalizada.trim();
       }
 
-      // Verifica duplicidade de SKU se informado manualmente
+      const almoxDestinoId = req.body.almoxarifado_id
+        ? parseInt(req.body.almoxarifado_id, 10)
+        : (req.contextoObra?.almoxarifadoDestinoPadraoId || null);
+
+      // Verifica duplicidade de SKU dentro do mesmo almoxarifado se informado manualmente
       if (sku && sku.trim()) {
-        const existente = await Produto.findBySku(sku.trim().toUpperCase());
+        const existente = await Produto.findBySku(sku.trim().toUpperCase(), { almoxarifado_id: almoxDestinoId });
         if (existente) {
           const categorias = await Produto.getCategorias();
           return res.render('produtos/create', {
@@ -127,14 +135,15 @@ class ProdutoController {
             currentPage: 'produtos',
             categorias,
             produto: req.body,
-            erro: `O código SKU "${sku.trim().toUpperCase()}" já está cadastrado em outro item.`
+            erro: `O código SKU "${sku.trim().toUpperCase()}" já está cadastrado em outro item neste almoxarifado.`
           });
         }
       }
 
-      // Verifica duplicidade por Nome Exato do Produto
+      // Verifica duplicidade por Nome Exato do Produto dentro do mesmo almoxarifado
       if (nome && nome.trim()) {
-        const produtoMesmoNome = await Produto.findByNomeExato(nome.trim());
+        const prodsAlmox = await Produto.findAll({ almoxarifado_id: almoxDestinoId });
+        const produtoMesmoNome = prodsAlmox.find(p => (p.nome || '').trim().toLowerCase() === nome.trim().toLowerCase());
         if (produtoMesmoNome) {
           const categorias = await Produto.getCategorias();
           return res.render('produtos/create', {
@@ -143,7 +152,7 @@ class ProdutoController {
             categorias,
             produto: req.body,
             produtoDuplicado: produtoMesmoNome,
-            erro: `Já existe um produto cadastrado com o nome "${produtoMesmoNome.nome}" (Código: ${produtoMesmoNome.sku}). Você pode editar o item existente ou registrá-lo com um nome diferente.`
+            erro: `Já existe um produto cadastrado com o nome "${produtoMesmoNome.nome}" (Código: ${produtoMesmoNome.sku}) neste almoxarifado.`
           });
         }
       }
@@ -168,7 +177,8 @@ class ProdutoController {
         patrimonio,
         tag,
         observacao,
-        condicao: condicao || 'NOVO'
+        condicao: condicao || 'NOVO',
+        almoxarifado_id: almoxDestinoId
       });
 
       // Se informou quantidade maior que 0, registra a movimentação de entrada inicial
@@ -487,7 +497,7 @@ class ProdutoController {
   static async exportarExcel(req, res) {
     try {
       const { busca, categoria, status } = req.query;
-      const produtos = await Produto.findAll({ busca, categoria, status });
+      const produtos = await Produto.findAll({ busca, categoria, status, ...getEscopoObra(req) });
 
       let dadosParaExportar = [];
       const colunasCabecalho = [
@@ -677,13 +687,18 @@ class ProdutoController {
         if (!sku && !nome) continue;
         if (nome.toLowerCase().includes('(exemplo)') || nome.toLowerCase().startsWith('exemplo:')) continue;
 
-        // Verifica se o SKU ou Nome exato já existe no banco para evitar duplicações
+        const almoxImportId = req.body.almoxarifado_id
+          ? parseInt(req.body.almoxarifado_id, 10)
+          : (req.contextoObra?.almoxarifadoDestinoPadraoId || null);
+
+        // Verifica se o SKU ou Nome exato já existe neste almoxarifado para evitar duplicações
         let produtoExistente = null;
         if (sku) {
-          produtoExistente = await Produto.findBySku(sku);
+          produtoExistente = await Produto.findBySku(sku, { almoxarifado_id: almoxImportId });
         }
         if (!produtoExistente && nome) {
-          produtoExistente = await Produto.findByNomeExato(nome);
+          const prodsAlmox = await Produto.findAll({ almoxarifado_id: almoxImportId });
+          produtoExistente = prodsAlmox.find(p => (p.nome || '').trim().toLowerCase() === nome.trim().toLowerCase()) || null;
         }
 
         if (produtoExistente) {
@@ -706,7 +721,8 @@ class ProdutoController {
             patrimonio,
             tag,
             observacao,
-            condicao: condicaoFinal
+            condicao: condicaoFinal,
+            almoxarifado_id: almoxImportId
           });
           atualizados++;
         } else {
@@ -730,7 +746,8 @@ class ProdutoController {
             patrimonio,
             tag,
             observacao,
-            condicao: condicaoFinal
+            condicao: condicaoFinal,
+            almoxarifado_id: almoxImportId
           });
 
           // Se quantidade inicial > 0, registra a carga inicial

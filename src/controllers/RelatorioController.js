@@ -3,6 +3,8 @@ const db = require('../../config/database');
 const { supabase } = require('../../config/supabase');
 const Produto = require('../models/Produto');
 const Colaborador = require('../models/Colaborador');
+const Obra = require('../models/Obra');
+const { getEscopoObra } = require('../middleware/obraContext');
 
 const isVercel = !!process.env.VERCEL;
 const isSupabaseDriver = process.env.DB_DRIVER === 'supabase';
@@ -251,7 +253,7 @@ function resolverPeriodo(query) {
 /**
  * Motor central de consolidação de dados para todos os relatórios (tela, PDF e Excel)
  */
-async function montarDadosRelatorio(query = {}, usuario = null) {
+async function montarDadosRelatorio(query = {}, usuario = null, escopo = {}) {
   const tipoRelatorio = TIPOS_RELATORIO[query.tipo_relatorio] ? query.tipo_relatorio : 'geral';
   const metaRelatorio = TIPOS_RELATORIO[tipoRelatorio];
 
@@ -274,12 +276,24 @@ async function montarDadosRelatorio(query = {}, usuario = null) {
     busca: (query.busca || '').trim()
   };
 
-  // Carrega bases completas em paralelo para máxima precisão
-  const [todosProdutos, todosColaboradoresRaw, todasMovimentacoes] = await Promise.all([
-    Produto.findAll(),
+  // Carrega bases completas em paralelo respeitando o escopo Obra / Almoxarifado ativo
+  const [todosProdutos, todosColaboradoresRaw, todasMovimentacoesRaw, padraoObra] = await Promise.all([
+    Produto.findAll(escopo),
     Colaborador.findAll(),
-    buscarTodasMovimentacoesCompletas()
+    buscarTodasMovimentacoesCompletas(),
+    Obra.getPadrao()
   ]);
+
+  const prodIdsEscopo = new Set((todosProdutos || []).map(p => String(p.id)));
+  const todasMovimentacoes = (escopo && (escopo.obra_id || escopo.almoxarifado_id))
+    ? (todasMovimentacoesRaw || []).filter(m => {
+        const oid = m.obra_id ? Number(m.obra_id) : padraoObra.obra_id;
+        const aid = m.almoxarifado_id ? Number(m.almoxarifado_id) : padraoObra.almoxarifado_id;
+        if (escopo.almoxarifado_id) return String(aid) === String(escopo.almoxarifado_id) || prodIdsEscopo.has(String(m.produto_id));
+        if (escopo.obra_id) return String(oid) === String(escopo.obra_id) || prodIdsEscopo.has(String(m.produto_id));
+        return true;
+      })
+    : (todasMovimentacoesRaw || []);
 
   const todosColaboradores = (todosColaboradoresRaw || []).map(({ senha_hash, ...c }) => c);
 
@@ -689,7 +703,7 @@ class RelatorioController {
    */
   static async index(req, res) {
     try {
-      const dados = await montarDadosRelatorio(req.query, req.user);
+      const dados = await montarDadosRelatorio(req.query, req.user, getEscopoObra(req));
       res.render('relatorios/index', {
         title: `Relatórios — ${dados.metaRelatorio.titulo}`,
         currentPage: 'relatorios',
@@ -711,7 +725,7 @@ class RelatorioController {
    */
   static async pdf(req, res) {
     try {
-      const dados = await montarDadosRelatorio(req.query, req.user);
+      const dados = await montarDadosRelatorio(req.query, req.user, getEscopoObra(req));
       res.render('relatorios/pdf', {
         title: `${dados.metaRelatorio.titulo} — JPS Almoxarifado`,
         autoPrint: req.query.auto_print === '1',
@@ -733,7 +747,7 @@ class RelatorioController {
    */
   static async exportarExcel(req, res) {
     try {
-      const dados = await montarDadosRelatorio(req.query, req.user);
+      const dados = await montarDadosRelatorio(req.query, req.user, getEscopoObra(req));
       const wb = xlsx.utils.book_new();
 
       const addSheet = (nomeAba, rows, colWidths = []) => {

@@ -202,6 +202,11 @@
                   <% } %>
                 </div>
                 <div class="product-sku-text" style="font-size: 0.78rem; color: var(--text-muted); margin-top: 4px; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center;">
+                  <% if (typeof contextoObra !== 'undefined' && contextoObra && (contextoObra.modoGlobal || !contextoObra.almoxarifadoId) && p.obra_nome) { %>
+                    <span style="background: #F0FDFA; border: 1px solid #99F6E4; padding: 1px 6px; border-radius: 4px; font-size: 0.7rem; color: #0F766E; font-weight: 700;">
+                      <i class="fa-solid fa-helmet-safety"></i> <%= p.obra_nome %><% if (p.almoxarifado_nome) { %> › <%= p.almoxarifado_nome %><% } %>
+                    </span>
+                  <% } %>
                   <% if (p.localizacao) { %>
                     <span><i class="fa-solid fa-location-dot" style="font-size: 0.7rem; color: var(--text-dim);"></i> <%= p.localizacao %></span>
                   <% } %>

@@ -5,9 +5,9 @@ const Requisicao = require('./Requisicao');
 
 class Dashboard {
   /**
-   * Coleta e calcula todas as métricas essenciais de saúde do estoque e do almoxarifado
+   * Coleta e calcula todas as métricas essenciais de saúde do estoque e do almoxarifado (respeitando Obra / Almoxarifado)
    */
-  static async getMetricasCompletas() {
+  static async getMetricasCompletas(escopo = {}) {
     const [
       produtos,
       estatisticasBalcao,
@@ -17,12 +17,12 @@ class Dashboard {
       estatisticasRequisicoes,
       colaboradores
     ] = await Promise.all([
-      Produto.findAll(),
-      Movimentacao.getEstatisticasBalcao(),
-      Movimentacao.findEmprestimosPendentes(),
-      Movimentacao.findAll({ limite: 8 }),
-      Requisicao.findPendentes(15),
-      Requisicao.getEstatisticas(),
+      Produto.findAll(escopo),
+      Movimentacao.getEstatisticasBalcao(escopo),
+      Movimentacao.findEmprestimosPendentes(escopo),
+      Movimentacao.findAll({ ...escopo, limite: 8 }),
+      Requisicao.findPendentes(15, escopo),
+      Requisicao.getEstatisticas(escopo),
       Colaborador.findAll({ status: 'ATIVO' })
     ]);
 

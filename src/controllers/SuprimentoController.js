@@ -2,6 +2,7 @@ const Produto = require('../models/Produto');
 const Movimentacao = require('../models/Movimentacao');
 const db = require('../../config/database');
 const { supabase } = require('../../config/supabase');
+const { getEscopoObra } = require('../middleware/obraContext');
 
 const isVercel = !!process.env.VERCEL;
 const isSupabaseDriver = process.env.DB_DRIVER === 'supabase';
@@ -91,8 +92,9 @@ class SuprimentoController {
   static async index(req, res) {
     try {
       const { busca, status, sucesso, erro } = req.query;
+      const escopo = getEscopoObra(req);
 
-      const todosProdutos = await Produto.findAll();
+      const todosProdutos = await Produto.findAll(escopo);
       const todosSuprimentos = (todosProdutos || []).filter(isItemSuprimento);
 
       const idsSuprimentos = todosSuprimentos.map(p => p.id);
@@ -240,6 +242,10 @@ class SuprimentoController {
       const qtdInicial = parseInt(quantidade, 10) || 0;
       const tagFinal = (tag && tag.trim()) ? tag.trim().toUpperCase() : 'SUPRIMENTO';
 
+      const almoxAlvoId = req.body.almoxarifado_id
+        ? parseInt(req.body.almoxarifado_id, 10)
+        : (req.contextoObra?.almoxarifadoDestinoPadraoId || null);
+
       const produtoId = await Produto.create({
         sku: (sku && sku.trim()) ? sku.trim().toUpperCase() : Produto.gerarSku('SUP'),
         nome: nomeTrim,
@@ -251,7 +257,8 @@ class SuprimentoController {
         localizacao: localizacao && localizacao.trim() ? localizacao.trim() : 'Canteiro / Suprimentos',
         tag: tagFinal,
         observacao: observacao && observacao.trim() ? observacao.trim() : null,
-        condicao: 'NOVO'
+        condicao: 'NOVO',
+        almoxarifado_id: almoxAlvoId
       });
 
       if (qtdInicial > 0) {

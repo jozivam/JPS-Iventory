@@ -28,6 +28,23 @@
         </h3>
 
         <div class="form-grid">
+          <% if (typeof contextoObra !== 'undefined' && contextoObra && contextoObra.almoxarifadosDisponiveis && contextoObra.almoxarifadosDisponiveis.length > 0) { %>
+            <div class="form-group full-width">
+              <label class="form-label" for="produto-almoxarifado-select">
+                <i class="fa-solid fa-warehouse" style="color: #0F766E;"></i> Obra / Almoxarifado de Destino
+              </label>
+              <select id="produto-almoxarifado-select" name="almoxarifado_id" class="form-select">
+                <% const almoxSel = produto.almoxarifado_id || contextoObra.almoxarifadoDestinoPadraoId; %>
+                <% contextoObra.almoxarifadosDisponiveis.forEach(al => { %>
+                  <option value="<%= al.id %>" <%= String(almoxSel) === String(al.id) ? 'selected' : '' %>>
+                    <%= al.obra_nome %> (<%= al.obra_codigo %>) › <%= al.nome %> (<%= al.codigo %>)
+                  </option>
+                <% }) %>
+              </select>
+              <span class="form-help">Define em qual canteiro e almoxarifado este item será armazenado.</span>
+            </div>
+          <% } %>
+
           <!-- SKU -->
           <div class="form-group">
             <label class="form-label" for="produto-sku-input">

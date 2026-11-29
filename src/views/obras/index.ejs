@@ -1,0 +1,493 @@
+<%- include('../layouts/header') %>
+
+<% if (typeof sucesso !== 'undefined' && sucesso) { %>
+  <div class="alert alert-success">
+    <div><i class="fa-solid fa-circle-check"></i> <%= sucesso %></div>
+    <button type="button" class="alert-close"><i class="fa-solid fa-xmark"></i></button>
+  </div>
+<% } %>
+
+<% if (typeof erro !== 'undefined' && erro) { %>
+  <div class="alert alert-danger">
+    <div><i class="fa-solid fa-circle-exclamation"></i> <%= erro %></div>
+    <button type="button" class="alert-close"><i class="fa-solid fa-xmark"></i></button>
+  </div>
+<% } %>
+
+<% if (totaisEmpresa && totaisEmpresa.migracaoPendente) { %>
+  <div class="alert" style="background: #FEF3C7; border: 1px solid #FDE68A; color: #92400E;">
+    <div>
+      <i class="fa-solid fa-triangle-exclamation"></i>
+      <strong>Migração Supabase pendente:</strong> Execute o arquivo <code>config/supabase/multi_obras_almoxarifados.sql</code> no SQL Editor do Supabase para habilitar o cadastro e salvamento de novas obras e almoxarifados na nuvem.
+    </div>
+  </div>
+<% } %>
+
+<!-- Cabeçalho -->
+<div class="page-header-flex">
+  <div class="page-title-wrap">
+    <h2>Gestão de Obras & Almoxarifados</h2>
+    <p>Visão consolidada de todos os canteiros de obra, almoxarifados vinculados e transferências de estoque da empresa.</p>
+  </div>
+
+  <div class="page-actions-group" style="flex-wrap: wrap;">
+    <button type="button" class="btn btn-outline" style="color: #0F766E; border-color: #99F6E4; font-weight: 700;" onclick="window.abrirModal('modal-transferir-estoque')">
+      <i class="fa-solid fa-right-left"></i> Transferir Entre Obras
+    </button>
+
+    <button type="button" class="btn btn-outline" onclick="abrirModalNovoAlmoxarifado()">
+      <i class="fa-solid fa-warehouse"></i> Novo Almoxarifado
+    </button>
+
+    <button type="button" class="btn btn-primary" onclick="abrirModalNovaObra()">
+      <i class="fa-solid fa-plus"></i> Nova Obra / Canteiro
+    </button>
+  </div>
+</div>
+
+<!-- KPIs Globais da Empresa -->
+<div class="balcao-kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 1.5rem;">
+  <div class="table-card" style="padding: 1.05rem 1.2rem; border-left: 4px solid var(--primary);">
+    <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted);">Obras Ativas</div>
+    <div style="font-size: 1.4rem; font-weight: 800; color: var(--text-main); margin-top: 2px;">
+      <%= totaisEmpresa.totalObrasAtivas %> <span style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted);">canteiro(s)</span>
+    </div>
+  </div>
+
+  <div class="table-card" style="padding: 1.05rem 1.2rem; border-left: 4px solid #0D9488;">
+    <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted);">Almoxarifados Ativos</div>
+    <div style="font-size: 1.4rem; font-weight: 800; color: #0F766E; margin-top: 2px;">
+      <%= totaisEmpresa.totalAlmoxarifadosAtivos %> <span style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted);">unidade(s)</span>
+    </div>
+  </div>
+
+  <div class="table-card" style="padding: 1.05rem 1.2rem; border-left: 4px solid #10B981;">
+    <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted);">Estoque Global Total</div>
+    <div style="font-size: 1.4rem; font-weight: 800; color: #047857; margin-top: 2px;">
+      <%= totaisEmpresa.totalItens %> <span style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted);">itens</span>
+    </div>
+    <div style="font-size: 0.74rem; color: var(--text-dim);"><%= totaisEmpresa.totalUnidades %> unidades físicas na empresa</div>
+  </div>
+
+  <div class="table-card" style="padding: 1.05rem 1.2rem; border-left: 4px solid #F59E0B;">
+    <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted);">Ferramentas em Campo</div>
+    <div style="font-size: 1.4rem; font-weight: 800; color: #B45309; margin-top: 2px;">
+      <%= totaisEmpresa.totalCautelasAbertas %> <span style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted);">un. em posse</span>
+    </div>
+    <div style="font-size: 0.74rem; color: var(--text-dim);">Cautelas pendentes (todas as obras)</div>
+  </div>
+</div>
+
+<!-- Botão Rápido: Visão Consolidada Global -->
+<div class="table-card" style="padding: 0.9rem 1.2rem; margin-bottom: 1.25rem; background: #EEF2FF; border: 1px solid #C7D2FE; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+  <div style="font-size: 0.85rem; color: #312E81;">
+    <i class="fa-solid fa-globe" style="color: #4F46E5; margin-right: 6px;"></i>
+    <strong>Dica para o ADM Geral:</strong> Use o seletor de Obra no topo da tela ou clique em <strong>Acessar Estoque</strong> abaixo para gerenciar qualquer canteiro ou almoxarifado em 1 clique.
+  </div>
+  <form action="/contexto/obra" method="POST" style="margin: 0;">
+    <input type="hidden" name="destino_ctx" value="ALL">
+    <input type="hidden" name="redirect_to" value="/produtos">
+    <button type="submit" class="btn btn-primary btn-sm">
+      <i class="fa-solid fa-layer-group"></i> Ver Estoque Geral (Todas as Obras)
+    </button>
+  </form>
+</div>
+
+<!-- Cards de Cada Obra e Seus Almoxarifados -->
+<div style="display: flex; flex-direction: column; gap: 1.25rem; margin-bottom: 2rem;">
+  <% (obras || []).forEach(obra => { %>
+    <div class="table-card" style="padding: 0; overflow: hidden; border-left: 5px solid <%= obra.status === 'ATIVA' ? 'var(--primary)' : '#94A3B8' %>;">
+      <!-- Cabeçalho da Obra -->
+      <div style="padding: 1.1rem 1.35rem; background: #F8FAFC; border-bottom: 1px solid var(--border-light); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.85rem;">
+        <div>
+          <div style="display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap;">
+            <span class="badge" style="background: #EEF2FF; color: #4338CA; font-family: var(--font-mono); font-weight: 800;">
+              <%= obra.codigo %>
+            </span>
+            <h3 style="margin: 0; font-size: 1.1rem; font-weight: 800; color: var(--text-main);">
+              <%= obra.nome %>
+            </h3>
+            <% if (obra.status === 'ATIVA') { %>
+              <span class="status-pill in-stock" style="font-size: 0.72rem; padding: 2px 8px;">Ativa</span>
+            <% } else { %>
+              <span class="status-pill" style="font-size: 0.72rem; padding: 2px 8px; background: #E2E8F0; color: #475569;"><%= obra.status %></span>
+            <% } %>
+          </div>
+          <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 4px; display: flex; flex-wrap: wrap; gap: 0.75rem;">
+            <% if (obra.cidade_uf) { %><span><i class="fa-solid fa-location-dot"></i> <%= obra.cidade_uf %></span><% } %>
+            <% if (obra.responsavel) { %><span><i class="fa-solid fa-user-tie"></i> Resp.: <%= obra.responsavel %></span><% } %>
+            <span><i class="fa-solid fa-boxes-stacked"></i> <strong><%= obra.totalItens %></strong> itens (<%= obra.totalUnidades %> un.)</span>
+            <span><i class="fa-solid fa-hand-holding-hand"></i> <strong><%= obra.cautelasAbertas %></strong> em campo</span>
+          </div>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
+          <form action="/contexto/obra" method="POST" style="margin: 0;">
+            <input type="hidden" name="destino_ctx" value="OBRA:<%= obra.id %>">
+            <input type="hidden" name="redirect_to" value="/produtos">
+            <button type="submit" class="btn btn-primary btn-sm">
+              <i class="fa-solid fa-arrow-right-to-bracket"></i> Acessar Obra
+            </button>
+          </form>
+
+          <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalNovoAlmoxarifado(<%= obra.id %>)">
+            <i class="fa-solid fa-plus"></i> + Almoxarifado
+          </button>
+
+          <button
+            type="button"
+            class="btn btn-outline btn-sm"
+            onclick='abrirModalEditarObra(<%- JSON.stringify({ id: obra.id, codigo: obra.codigo, nome: obra.nome, cidade_uf: obra.cidade_uf || "", responsavel: obra.responsavel || "", status: obra.status, observacoes: obra.observacoes || "" }) %>)'
+            title="Editar dados da obra"
+          >
+            <i class="fa-solid fa-pen"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Lista de Almoxarifados da Obra -->
+      <div style="padding: 1.15rem 1.35rem;">
+        <div style="font-size: 0.74rem; font-weight: 800; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.75rem; letter-spacing: 0.4px;">
+          <i class="fa-solid fa-warehouse"></i> Almoxarifados deste Canteiro (<%= (obra.almoxarifados || []).length %>)
+        </div>
+
+        <% if (obra.almoxarifados && obra.almoxarifados.length > 0) { %>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0.85rem;">
+            <% obra.almoxarifados.forEach(almox => { %>
+              <div style="border: 1.5px solid var(--border-color); border-radius: 10px; padding: 0.95rem 1.05rem; background: #ffffff; display: flex; flex-direction: column; gap: 0.65rem;">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem;">
+                  <div>
+                    <div style="display: flex; align-items: center; gap: 0.4rem;">
+                      <span style="font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700; color: #0F766E; background: #F0FDFA; border: 1px solid #99F6E4; padding: 1px 6px; border-radius: 4px;">
+                        <%= almox.codigo %>
+                      </span>
+                      <strong style="font-size: 0.92rem; color: var(--text-main);"><%= almox.nome %></strong>
+                    </div>
+                    <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 3px;">
+                      <%= almox.localizacao || 'Localização padrão' %><% if (almox.responsavel) { %> • Resp.: <%= almox.responsavel %><% } %>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    class="btn btn-outline btn-sm"
+                    style="padding: 3px 7px; font-size: 0.72rem;"
+                    onclick='abrirModalEditarAlmoxarifado(<%- JSON.stringify({ id: almox.id, obra_id: obra.id, codigo: almox.codigo, nome: almox.nome, responsavel: almox.responsavel || "", localizacao: almox.localizacao || "", status: almox.status }) %>)'
+                    title="Editar almoxarifado"
+                  >
+                    <i class="fa-solid fa-pen"></i>
+                  </button>
+                </div>
+
+                <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.45rem; background: #F8FAFC; border-radius: 8px; padding: 0.55rem; text-align: center;">
+                  <div>
+                    <div style="font-size: 0.65rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Itens</div>
+                    <div style="font-weight: 800; font-size: 0.92rem; color: var(--text-main);"><%= almox.totalItens %></div>
+                  </div>
+                  <div>
+                    <div style="font-size: 0.65rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Unidades</div>
+                    <div style="font-weight: 800; font-size: 0.92rem; color: #047857;"><%= almox.totalUnidades %></div>
+                  </div>
+                  <div>
+                    <div style="font-size: 0.65rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Alertas</div>
+                    <div style="font-weight: 800; font-size: 0.92rem; color: <%= (almox.itensZerados + almox.itensBaixo) > 0 ? '#DC2626' : '#059669' %>;"><%= almox.itensZerados + almox.itensBaixo %></div>
+                  </div>
+                </div>
+
+                <div style="display: flex; gap: 0.45rem;">
+                  <form action="/contexto/obra" method="POST" style="margin: 0; flex: 1;">
+                    <input type="hidden" name="destino_ctx" value="ALMOX:<%= obra.id %>:<%= almox.id %>">
+                    <input type="hidden" name="redirect_to" value="/produtos">
+                    <button type="submit" class="btn btn-outline btn-sm" style="width: 100%; justify-content: center; font-weight: 700; color: var(--primary); border-color: #C7D2FE;">
+                      <i class="fa-solid fa-boxes-stacked"></i> Estoque
+                    </button>
+                  </form>
+                  <form action="/contexto/obra" method="POST" style="margin: 0; flex: 1;">
+                    <input type="hidden" name="destino_ctx" value="ALMOX:<%= obra.id %>:<%= almox.id %>">
+                    <input type="hidden" name="redirect_to" value="/balcao">
+                    <button type="submit" class="btn btn-outline btn-sm" style="width: 100%; justify-content: center; font-weight: 700; color: #0F766E; border-color: #99F6E4;">
+                      <i class="fa-solid fa-store"></i> Balcão
+                    </button>
+                  </form>
+                </div>
+              </div>
+            <% }) %>
+          </div>
+        <% } else { %>
+          <div style="font-size: 0.84rem; color: var(--text-muted); padding: 0.75rem; background: #F8FAFC; border-radius: 8px;">
+            Nenhum almoxarifado cadastrado nesta obra ainda. Clique em <strong>+ Almoxarifado</strong> acima.
+          </div>
+        <% } %>
+      </div>
+    </div>
+  <% }) %>
+</div>
+
+<!-- ========================================================================= -->
+<!-- MODAL: NOVA / EDITAR OBRA                                                 -->
+<!-- ========================================================================= -->
+<div class="modal-overlay" id="modal-form-obra">
+  <div class="modal-container" style="max-width: 560px;">
+    <div class="modal-header">
+      <h3 id="modal-obra-titulo" style="margin: 0; font-size: 1.05rem; font-weight: 800;">
+        <i class="fa-solid fa-helmet-safety" style="color: var(--primary); margin-right: 6px;"></i> Nova Obra / Canteiro
+      </h3>
+      <button type="button" class="btn btn-secondary btn-icon" onclick="window.fecharModal('modal-form-obra')">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <form id="form-obra" action="/obras" method="POST">
+      <div class="modal-body" style="display: flex; flex-direction: column; gap: 0.9rem;">
+        <div class="form-row-responsive" style="margin-bottom: 0;">
+          <div class="form-group">
+            <label class="form-label">Código da Obra</label>
+            <input type="text" name="codigo" id="obra-input-codigo" class="form-control" placeholder="Ex: OBR-002 (opcional)">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Status</label>
+            <select name="status" id="obra-input-status" class="form-control">
+              <option value="ATIVA">Ativa</option>
+              <option value="INATIVA">Inativa</option>
+              <option value="ENCERRADA">Encerrada</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Nome da Obra / Canteiro <span class="required">*</span></label>
+          <input type="text" name="nome" id="obra-input-nome" class="form-control" required placeholder="Ex: Nobres-MT Elétrica, Subestação Cuiabá...">
+        </div>
+
+        <div class="form-row-responsive" style="margin-bottom: 0;">
+          <div class="form-group">
+            <label class="form-label">Cidade / UF</label>
+            <input type="text" name="cidade_uf" id="obra-input-cidade" class="form-control" placeholder="Ex: Nobres - MT">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Responsável / Engenheiro</label>
+            <input type="text" name="responsavel" id="obra-input-resp" class="form-control" placeholder="Nome do responsável">
+          </div>
+        </div>
+
+        <div class="form-group" id="obra-almox-inicial-wrap">
+          <label class="form-label">Nome do 1º Almoxarifado desta Obra</label>
+          <input type="text" name="almoxarifado_inicial_nome" id="obra-input-almox-inicial" class="form-control" value="Almoxarifado Central" placeholder="Ex: Almoxarifado Central">
+          <small class="form-help">Você poderá adicionar outros almoxarifados nesta mesma obra depois.</small>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Observações</label>
+          <textarea name="observacoes" id="obra-input-obs" class="form-control" rows="2" placeholder="Contrato, cliente, centro de custo..."></textarea>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="window.fecharModal('modal-form-obra')">Cancelar</button>
+        <button type="submit" class="btn btn-primary"><i class="fa-solid fa-check"></i> Salvar Obra</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- MODAL: NOVO / EDITAR ALMOXARIFADO                                         -->
+<!-- ========================================================================= -->
+<div class="modal-overlay" id="modal-form-almoxarifado">
+  <div class="modal-container" style="max-width: 540px;">
+    <div class="modal-header">
+      <h3 id="modal-almox-titulo" style="margin: 0; font-size: 1.05rem; font-weight: 800;">
+        <i class="fa-solid fa-warehouse" style="color: #0F766E; margin-right: 6px;"></i> Novo Almoxarifado
+      </h3>
+      <button type="button" class="btn btn-secondary btn-icon" onclick="window.fecharModal('modal-form-almoxarifado')">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <form id="form-almoxarifado" action="/obras/almoxarifados" method="POST">
+      <div class="modal-body" style="display: flex; flex-direction: column; gap: 0.9rem;">
+        <div class="form-group" id="almox-obra-select-wrap">
+          <label class="form-label">Obra / Canteiro <span class="required">*</span></label>
+          <select name="obra_id" id="almox-input-obra" class="form-control" required>
+            <% (obras || []).forEach(o => { %>
+              <option value="<%= o.id %>"><%= o.codigo %> — <%= o.nome %></option>
+            <% }) %>
+          </select>
+        </div>
+
+        <div class="form-row-responsive" style="margin-bottom: 0;">
+          <div class="form-group">
+            <label class="form-label">Código do Almoxarifado</label>
+            <input type="text" name="codigo" id="almox-input-codigo" class="form-control" placeholder="Ex: ALM-002 (auto)">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Status</label>
+            <select name="status" id="almox-input-status" class="form-control">
+              <option value="ATIVO">Ativo</option>
+              <option value="INATIVO">Inativo</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Nome do Almoxarifado <span class="required">*</span></label>
+          <input type="text" name="nome" id="almox-input-nome" class="form-control" required placeholder="Ex: Almoxarifado Elétrica, Ferramentaria Bloco B...">
+        </div>
+
+        <div class="form-row-responsive" style="margin-bottom: 0;">
+          <div class="form-group">
+            <label class="form-label">Responsável / Almoxarife</label>
+            <input type="text" name="responsavel" id="almox-input-resp" class="form-control" placeholder="Nome do responsável">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Localização no Canteiro</label>
+            <input type="text" name="localizacao" id="almox-input-loc" class="form-control" placeholder="Ex: Container 02, Galpão Sul">
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="window.fecharModal('modal-form-almoxarifado')">Cancelar</button>
+        <button type="submit" class="btn btn-primary"><i class="fa-solid fa-check"></i> Salvar Almoxarifado</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- MODAL: TRANSFERIR MATERIAL ENTRE OBRAS / ALMOXARIFADOS                    -->
+<!-- ========================================================================= -->
+<div class="modal-overlay" id="modal-transferir-estoque">
+  <div class="modal-container" style="max-width: 600px;">
+    <div class="modal-header">
+      <h3 style="margin: 0; font-size: 1.05rem; font-weight: 800;">
+        <i class="fa-solid fa-right-left" style="color: #0F766E; margin-right: 6px;"></i> Transferir Estoque entre Obras / Almoxarifados
+      </h3>
+      <button type="button" class="btn btn-secondary btn-icon" onclick="window.fecharModal('modal-transferir-estoque')">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <form action="/obras/transferir" method="POST">
+      <div class="modal-body" style="display: flex; flex-direction: column; gap: 0.9rem;">
+        <div style="background: #F0FDFA; border: 1px solid #99F6E4; border-radius: 8px; padding: 0.7rem 0.9rem; font-size: 0.8rem; color: #115E59;">
+          <i class="fa-solid fa-circle-info"></i> Dá baixa no almoxarifado de origem e registra a entrada automática no destino (criando o item lá se ainda não existir).
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Item de Origem (somente itens com saldo) <span class="required">*</span></label>
+          <input type="text" id="filtro-busca-transf" class="form-control" placeholder="Filtrar item por nome, SKU ou obra..." style="margin-bottom: 0.4rem;" oninput="filtrarSelectTransf(this.value)">
+          <select name="produto_origem_id" id="select-prod-origem-transf" class="form-control" required>
+            <option value="">Selecione o item e o almoxarifado de origem...</option>
+            <% (produtosComSaldo || []).forEach(p => { %>
+              <option value="<%= p.id %>">
+                [<%= p.obra_nome || 'Obra Principal' %> › <%= p.almoxarifado_nome || 'Almox. Central' %>] [<%= p.sku %>] <%= p.nome %> — Saldo: <%= p.quantidade %> <%= p.unidade_medida || 'UN' %>
+              </option>
+            <% }) %>
+          </select>
+        </div>
+
+        <div class="form-row-responsive" style="margin-bottom: 0;">
+          <div class="form-group">
+            <label class="form-label">Quantidade a Transferir <span class="required">*</span></label>
+            <input type="number" name="quantidade" class="form-control" min="1" value="1" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Nº Guia / NF / Romaneio</label>
+            <input type="text" name="documento_ref" class="form-control" placeholder="Ex: GUIA-001 (opcional)">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Obra / Almoxarifado de Destino <span class="required">*</span></label>
+          <select name="almoxarifado_destino_id" class="form-control" required>
+            <option value="">Selecione o destino...</option>
+            <% (todosAlmoxarifadosAtivos || []).forEach(a => { %>
+              <option value="<%= a.id %>"><%= a.obra_nome %> (<%= a.obra_codigo %>) › <%= a.nome %> (<%= a.codigo %>)</option>
+            <% }) %>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Motivo / Observação da Transferência</label>
+          <input type="text" name="motivo" class="form-control" placeholder="Ex: Remanejamento de ferramenta para nova frente de obra">
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="window.fecharModal('modal-transferir-estoque')">Cancelar</button>
+        <button type="submit" class="btn btn-primary" style="background: #0F766E; border-color: #0F766E;">
+          <i class="fa-solid fa-right-left"></i> Confirmar Transferência
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  function abrirModalNovaObra() {
+    const form = document.getElementById('form-obra');
+    form.action = '/obras';
+    document.getElementById('modal-obra-titulo').innerHTML = '<i class="fa-solid fa-helmet-safety" style="color: var(--primary); margin-right: 6px;"></i> Nova Obra / Canteiro';
+    document.getElementById('obra-input-codigo').value = '';
+    document.getElementById('obra-input-nome').value = '';
+    document.getElementById('obra-input-cidade').value = '';
+    document.getElementById('obra-input-resp').value = '';
+    document.getElementById('obra-input-status').value = 'ATIVA';
+    document.getElementById('obra-input-obs').value = '';
+    document.getElementById('obra-almox-inicial-wrap').style.display = 'flex';
+    window.abrirModal('modal-form-obra');
+  }
+
+  function abrirModalEditarObra(obra) {
+    const form = document.getElementById('form-obra');
+    form.action = '/obras/' + obra.id + '/editar';
+    document.getElementById('modal-obra-titulo').innerHTML = '<i class="fa-solid fa-pen" style="color: var(--primary); margin-right: 6px;"></i> Editar Obra — ' + obra.nome;
+    document.getElementById('obra-input-codigo').value = obra.codigo || '';
+    document.getElementById('obra-input-nome').value = obra.nome || '';
+    document.getElementById('obra-input-cidade').value = obra.cidade_uf || '';
+    document.getElementById('obra-input-resp').value = obra.responsavel || '';
+    document.getElementById('obra-input-status').value = obra.status || 'ATIVA';
+    document.getElementById('obra-input-obs').value = obra.observacoes || '';
+    document.getElementById('obra-almox-inicial-wrap').style.display = 'none';
+    window.abrirModal('modal-form-obra');
+  }
+
+  function abrirModalNovoAlmoxarifado(obraIdPre) {
+    const form = document.getElementById('form-almoxarifado');
+    form.action = '/obras/almoxarifados';
+    document.getElementById('modal-almox-titulo').innerHTML = '<i class="fa-solid fa-warehouse" style="color: #0F766E; margin-right: 6px;"></i> Novo Almoxarifado';
+    document.getElementById('almox-obra-select-wrap').style.display = 'flex';
+    if (obraIdPre) document.getElementById('almox-input-obra').value = String(obraIdPre);
+    document.getElementById('almox-input-codigo').value = '';
+    document.getElementById('almox-input-nome').value = '';
+    document.getElementById('almox-input-resp').value = '';
+    document.getElementById('almox-input-loc').value = '';
+    document.getElementById('almox-input-status').value = 'ATIVO';
+    window.abrirModal('modal-form-almoxarifado');
+  }
+
+  function abrirModalEditarAlmoxarifado(almox) {
+    const form = document.getElementById('form-almoxarifado');
+    form.action = '/obras/almoxarifados/' + almox.id + '/editar';
+    document.getElementById('modal-almox-titulo').innerHTML = '<i class="fa-solid fa-pen" style="color: #0F766E; margin-right: 6px;"></i> Editar Almoxarifado — ' + almox.nome;
+    document.getElementById('almox-obra-select-wrap').style.display = 'none';
+    document.getElementById('almox-input-codigo').value = almox.codigo || '';
+    document.getElementById('almox-input-nome').value = almox.nome || '';
+    document.getElementById('almox-input-resp').value = almox.responsavel || '';
+    document.getElementById('almox-input-loc').value = almox.localizacao || '';
+    document.getElementById('almox-input-status').value = almox.status || 'ATIVO';
+    window.abrirModal('modal-form-almoxarifado');
+  }
+
+  function filtrarSelectTransf(termo) {
+    const sel = document.getElementById('select-prod-origem-transf');
+    if (!sel) return;
+    const q = String(termo || '').trim().toLowerCase();
+    Array.from(sel.options).forEach((opt, idx) => {
+      if (idx === 0) return;
+      opt.hidden = q ? !opt.textContent.toLowerCase().includes(q) : false;
+    });
+  }
+</script>
+
+<%- include('../layouts/footer') %>

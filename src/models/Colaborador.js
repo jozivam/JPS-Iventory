@@ -1,6 +1,7 @@
 const db = require('../../config/database');
 const { supabase } = require('../../config/supabase');
 const bcrypt = require('bcryptjs');
+const Obra = require('./Obra');
 
 const isVercel = !!process.env.VERCEL;
 const isSupabaseDriver = process.env.DB_DRIVER === 'supabase';
@@ -285,41 +286,62 @@ class Colaborador {
   }
 
   /**
-   * Obtém a Ficha Completa e Isolada do Colaborador
-   * Vincula e totaliza todos os produtos movimentados do inventário para a ficha deste colaborador.
+   * Obtém a Ficha Completa e GLOBAL do Colaborador (todas as obras e almoxarifados)
+   * Permite ver o que o colaborador retirou, devolveu ou ainda tem em posse em OUTRAS obras.
    */
   static async getFicha(id) {
-    const colaborador = await this.findById(id);
+    const [colaborador, { obraById, almoxById }, padrao] = await Promise.all([
+      this.findById(id),
+      Obra.getMapas(),
+      Obra.getPadrao()
+    ]);
+
     if (!colaborador) {
       throw new Error('Colaborador não encontrado.');
     }
 
+    const obraAtualColab = colaborador.obra_id ? obraById.get(String(colaborador.obra_id)) : null;
+    colaborador.obra_nome = obraAtualColab ? obraAtualColab.nome : null;
+
     let movimentacoes = [];
 
     if (useSupabase && supabase) {
-      // Busca movimentações onde colaborador_id = id OU onde o nome do colaborador coincida
+      // Busca TODAS as movimentações do colaborador em TODAS as obras (ficha global)
       const { data, error } = await supabase
         .from('movimentacoes')
-        .select('*, produtos(nome, sku, unidade_medida, categoria, marca)')
+        .select('*, produtos(nome, sku, unidade_medida, categoria, marca, obra_id, almoxarifado_id)')
         .or(`colaborador_id.eq.${colaborador.id},colaborador.ilike.%${colaborador.nome}%`)
         .order('id', { ascending: false });
 
       if (error) {
         console.error('Erro ao buscar movimentações da ficha no Supabase:', error);
       } else if (data) {
-        movimentacoes = data.map(m => ({
-          ...m,
-          produto_nome: m.produtos ? m.produtos.nome : 'Item',
-          produto_sku: m.produtos ? m.produtos.sku : '',
-          produto_unidade: m.produtos ? m.produtos.unidade_medida : 'UN',
-          produto_categoria: m.produtos ? m.produtos.categoria : 'Geral',
-          produto_marca: m.produtos ? m.produtos.marca : ''
-        }));
+        movimentacoes = data.map(m => {
+          const oid = m.obra_id ? Number(m.obra_id) : (m.produtos && m.produtos.obra_id ? Number(m.produtos.obra_id) : padrao.obra_id);
+          const aid = m.almoxarifado_id ? Number(m.almoxarifado_id) : (m.produtos && m.produtos.almoxarifado_id ? Number(m.produtos.almoxarifado_id) : padrao.almoxarifado_id);
+          const obraObj = obraById.get(String(oid)) || padrao.obra;
+          const almoxObj = almoxById.get(String(aid)) || padrao.almoxarifado;
+          return {
+            ...m,
+            obra_id: oid,
+            almoxarifado_id: aid,
+            obra_nome: obraObj ? obraObj.nome : 'Obra Principal',
+            obra_codigo: obraObj ? obraObj.codigo : 'OBR-001',
+            almoxarifado_nome: almoxObj ? almoxObj.nome : 'Almoxarifado Central',
+            produto_nome: m.produtos ? m.produtos.nome : 'Item',
+            produto_sku: m.produtos ? m.produtos.sku : '',
+            produto_unidade: m.produtos ? m.produtos.unidade_medida : 'UN',
+            produto_categoria: m.produtos ? m.produtos.categoria : 'Geral',
+            produto_marca: m.produtos ? m.produtos.marca : ''
+          };
+        });
       }
     } else if (db) {
       const sql = `
         SELECT 
           m.*,
+          COALESCE(m.obra_id, p.obra_id, ?) as obra_id,
+          COALESCE(m.almoxarifado_id, p.almoxarifado_id, ?) as almoxarifado_id,
           p.nome as produto_nome,
           p.sku as produto_sku,
           p.unidade_medida as produto_unidade,
@@ -330,10 +352,23 @@ class Colaborador {
         WHERE m.colaborador_id = ? OR m.colaborador LIKE ?
         ORDER BY m.id DESC
       `;
-      movimentacoes = db.prepare(sql).all(colaborador.id, `%${colaborador.nome}%`);
+      movimentacoes = db.prepare(sql).all(padrao.obra_id, padrao.almoxarifado_id, colaborador.id, `%${colaborador.nome}%`).map(m => {
+        const oid = m.obra_id ? Number(m.obra_id) : padrao.obra_id;
+        const aid = m.almoxarifado_id ? Number(m.almoxarifado_id) : padrao.almoxarifado_id;
+        const obraObj = obraById.get(String(oid)) || padrao.obra;
+        const almoxObj = almoxById.get(String(aid)) || padrao.almoxarifado;
+        return {
+          ...m,
+          obra_id: oid,
+          almoxarifado_id: aid,
+          obra_nome: obraObj ? obraObj.nome : 'Obra Principal',
+          obra_codigo: obraObj ? obraObj.codigo : 'OBR-001',
+          almoxarifado_nome: almoxObj ? almoxObj.nome : 'Almoxarifado Central'
+        };
+      });
     }
 
-    // Métricas consolidadas da Ficha
+    // Métricas consolidadas da Ficha Global
     const totalSaidasQtd = movimentacoes
       .filter(m => m.tipo === 'SAIDA' || m.tipo === 'TROCA')
       .reduce((acc, m) => acc + Number(m.quantidade || 0), 0);
@@ -349,20 +384,52 @@ class Colaborador {
       .filter(m => m.tipo === 'DEVOLUCAO' || (m.tipo === 'EMPRESTIMO' && m.status_emprestimo === 'DEVOLVIDO'))
       .reduce((acc, m) => acc + Number(m.quantidade || 0), 0);
 
+    // Resumo consolidado por Obra por onde o colaborador passou
+    const resumoObraMap = new Map();
+    for (const m of movimentacoes) {
+      const oid = String(m.obra_id || padrao.obra_id);
+      if (!resumoObraMap.has(oid)) {
+        resumoObraMap.set(oid, {
+          obra_id: Number(oid),
+          obra_nome: m.obra_nome || 'Obra Principal',
+          obra_codigo: m.obra_codigo || 'OBR-001',
+          cautelasAbertasQtd: 0,
+          cautelasAbertasCount: 0,
+          saidasQtd: 0,
+          devolucoesQtd: 0,
+          totalLancamentos: 0
+        });
+      }
+      const r = resumoObraMap.get(oid);
+      const q = Number(m.quantidade || 0);
+      r.totalLancamentos++;
+      if (m.tipo === 'EMPRESTIMO' && m.status_emprestimo === 'PENDENTE') {
+        r.cautelasAbertasQtd += q;
+        r.cautelasAbertasCount++;
+      } else if (m.tipo === 'SAIDA' || m.tipo === 'TROCA') {
+        r.saidasQtd += q;
+      } else if (m.tipo === 'DEVOLUCAO' || (m.tipo === 'EMPRESTIMO' && m.status_emprestimo === 'DEVOLVIDO')) {
+        r.devolucoesQtd += q;
+      }
+    }
+    const resumoPorObra = Array.from(resumoObraMap.values()).sort((a, b) => b.cautelasAbertasQtd - a.cautelasAbertasQtd || b.totalLancamentos - a.totalLancamentos);
+
     const estatisticasFicha = {
       totalLancamentos: movimentacoes.length,
       totalSaidasQtd,
       totalEmprestimosQtd,
       totalEmprestimosAtivosQtd,
       totalDevolucoesQtd,
-      totalEmprestimosPendentesCount: emprestimosAtivos.length
+      totalEmprestimosPendentesCount: emprestimosAtivos.length,
+      totalObrasComRegistro: resumoPorObra.length
     };
 
     return {
       colaborador,
       estatisticasFicha,
       emprestimosAtivos,
-      movimentacoes
+      movimentacoes,
+      resumoPorObra
     };
   }
 
@@ -478,11 +545,17 @@ class Colaborador {
       status: status === 'INATIVO' ? 'INATIVO' : 'ATIVO',
       login: loginFinal,
       senha_hash: senhaHashFinal,
-      observacoes: observacoes ? observacoes.trim() : null
+      observacoes: observacoes ? observacoes.trim() : null,
+      obra_id: arguments[0].obra_id ? parseInt(arguments[0].obra_id, 10) : null,
+      almoxarifado_id: arguments[0].almoxarifado_id ? parseInt(arguments[0].almoxarifado_id, 10) : null
     };
 
     if (useSupabase && supabase) {
-      const { data, error } = await supabase.from('colaboradores').insert(payload).select().single();
+      let { data, error } = await supabase.from('colaboradores').insert(payload).select().single();
+      if (error && (String(error.message || '').includes('column') || error.code === 'PGRST204')) {
+        const { obra_id: _o, almoxarifado_id: _a, ...legacy } = payload;
+        ({ data, error } = await supabase.from('colaboradores').insert(legacy).select().single());
+      }
       if (error) {
         if (error.code === '23505') {
           if (error.message.includes('login') || error.details?.includes('login')) {
@@ -501,10 +574,12 @@ class Colaborador {
       const stmt = db.prepare(`
         INSERT INTO colaboradores (
           nome, matricula, cargo, departamento, email, telefone,
-          tipo_perfil, nivel_acesso, status, login, senha_hash, observacoes
+          tipo_perfil, nivel_acesso, status, login, senha_hash, observacoes,
+          obra_id, almoxarifado_id
         ) VALUES (
           @nome, @matricula, @cargo, @departamento, @email, @telefone,
-          @tipo_perfil, @nivel_acesso, @status, @login, @senha_hash, @observacoes
+          @tipo_perfil, @nivel_acesso, @status, @login, @senha_hash, @observacoes,
+          @obra_id, @almoxarifado_id
         )
       `);
       const res = stmt.run(payload);
@@ -581,11 +656,17 @@ class Colaborador {
       status: status === 'INATIVO' ? 'INATIVO' : 'ATIVO',
       login: loginFinal,
       senha_hash: senhaHashFinal,
-      observacoes: observacoes ? observacoes.trim() : null
+      observacoes: observacoes ? observacoes.trim() : null,
+      obra_id: arguments[1].obra_id !== undefined ? (arguments[1].obra_id ? parseInt(arguments[1].obra_id, 10) : null) : (colabAtual.obra_id || null),
+      almoxarifado_id: arguments[1].almoxarifado_id !== undefined ? (arguments[1].almoxarifado_id ? parseInt(arguments[1].almoxarifado_id, 10) : null) : (colabAtual.almoxarifado_id || null)
     };
 
     if (useSupabase && supabase) {
-      const { data, error } = await supabase.from('colaboradores').update(payload).eq('id', id).select().single();
+      let { data, error } = await supabase.from('colaboradores').update(payload).eq('id', id).select().single();
+      if (error && (String(error.message || '').includes('column') || error.code === 'PGRST204')) {
+        const { obra_id: _o, almoxarifado_id: _a, ...legacy } = payload;
+        ({ data, error } = await supabase.from('colaboradores').update(legacy).eq('id', id).select().single());
+      }
       if (error) {
         if (error.code === '23505') {
           if (error.message.includes('login') || error.details?.includes('login')) {
@@ -614,6 +695,8 @@ class Colaborador {
           login = @login,
           senha_hash = @senha_hash,
           observacoes = @observacoes,
+          obra_id = @obra_id,
+          almoxarifado_id = @almoxarifado_id,
           atualizado_em = datetime('now', 'localtime')
         WHERE id = @id
       `).run({ id, ...payload });

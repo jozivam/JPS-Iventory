@@ -1,20 +1,22 @@
 const Produto = require('../models/Produto');
 const Movimentacao = require('../models/Movimentacao');
+const { getEscopoObra } = require('../middleware/obraContext');
 
 class BuscaController {
   /**
-   * Busca Geral no Sistema (Varre Inventário e Movimentações)
+   * Busca Geral no Sistema (Varre Inventário e Movimentações no escopo ativo)
    */
   static async index(req, res) {
     try {
       const q = req.query.q ? req.query.q.trim() : '';
+      const escopo = getEscopoObra(req);
 
       let produtos = [];
       let movimentacoes = [];
 
       if (q) {
-        produtos = await Produto.findAll({ busca: q });
-        movimentacoes = await Movimentacao.findAll({ busca: q, limite: 50 });
+        produtos = await Produto.findAll({ busca: q, ...escopo });
+        movimentacoes = await Movimentacao.findAll({ busca: q, limite: 50, ...escopo });
       }
 
       res.render('busca/index', {

@@ -1,5 +1,6 @@
 const db = require('../../config/database');
 const { supabase } = require('../../config/supabase');
+const Obra = require('./Obra');
 
 const isVercel = !!process.env.VERCEL;
 const isSupabaseDriver = process.env.DB_DRIVER === 'supabase';
@@ -13,13 +14,31 @@ function getFatorTipo(tipo) {
   return 0;
 }
 
+function enriquecerMovComObra(m, { obraById, almoxById, padrao }) {
+  const oid = m.obra_id ? Number(m.obra_id) : (m.produtos && m.produtos.obra_id ? Number(m.produtos.obra_id) : padrao.obra_id);
+  const aid = m.almoxarifado_id ? Number(m.almoxarifado_id) : (m.produtos && m.produtos.almoxarifado_id ? Number(m.produtos.almoxarifado_id) : padrao.almoxarifado_id);
+  const obraObj = obraById.get(String(oid)) || padrao.obra;
+  const almoxObj = almoxById.get(String(aid)) || padrao.almoxarifado;
+  return {
+    ...m,
+    obra_id: oid,
+    almoxarifado_id: aid,
+    obra_nome: obraObj ? obraObj.nome : 'Obra Principal',
+    obra_codigo: obraObj ? obraObj.codigo : 'OBR-001',
+    almoxarifado_nome: almoxObj ? almoxObj.nome : 'Almoxarifado Central',
+    almoxarifado_codigo: almoxObj ? almoxObj.codigo : 'ALM-001'
+  };
+}
+
 class Movimentacao {
   /**
-   * Lista histórico de movimentações com filtros opcionais
+   * Lista histórico de movimentações com filtros opcionais (incluindo Obra / Almoxarifado)
    */
-  static async findAll({ produto_id, colaborador_id, tipo, data_inicio, data_fim, busca, status_emprestimo, limite = 200 } = {}) {
+  static async findAll({ produto_id, colaborador_id, tipo, data_inicio, data_fim, busca, status_emprestimo, obra_id, almoxarifado_id, limite = 200 } = {}) {
+    const [{ obraById, almoxById }, padrao] = await Promise.all([Obra.getMapas(), Obra.getPadrao()]);
+
     if (useSupabase && supabase) {
-      let q = supabase.from('movimentacoes').select('*, produtos(nome, sku, unidade_medida, marca, tag, patrimonio)');
+      let q = supabase.from('movimentacoes').select('*, produtos(nome, sku, unidade_medida, marca, tag, patrimonio, obra_id, almoxarifado_id)');
 
       if (produto_id) {
         q = q.eq('produto_id', parseInt(produto_id, 10));
@@ -45,18 +64,26 @@ class Movimentacao {
         q = q.lte('criado_em', data_fim.trim() + 'T23:59:59');
       }
 
-      const { data, error } = await q.order('id', { ascending: false }).limit(limite);
+      const fetchLimit = (obra_id || almoxarifado_id) ? Math.max(limite * 4, 800) : limite;
+      const { data, error } = await q.order('id', { ascending: false }).limit(fetchLimit);
       if (error) {
         console.error('Erro ao buscar movimentações no Supabase:', error);
         return [];
       }
 
-      let list = (data || []).map(m => ({
+      let list = (data || []).map(m => enriquecerMovComObra({
         ...m,
         produto_nome: m.produtos ? m.produtos.nome : 'Item',
         produto_sku: m.produtos ? m.produtos.sku : '',
         produto_unidade: m.produtos ? m.produtos.unidade_medida : 'UN'
-      }));
+      }, { obraById, almoxById, padrao }));
+
+      if (obra_id) {
+        list = list.filter(m => String(m.obra_id) === String(obra_id));
+      }
+      if (almoxarifado_id) {
+        list = list.filter(m => String(m.almoxarifado_id) === String(almoxarifado_id));
+      }
 
       if (busca && busca.trim()) {
         const b = busca.trim().toLowerCase();
@@ -66,11 +93,12 @@ class Movimentacao {
           (m.motivo && m.motivo.toLowerCase().includes(b)) ||
           (m.documento_ref && m.documento_ref.toLowerCase().includes(b)) ||
           (m.produto_nome && m.produto_nome.toLowerCase().includes(b)) ||
-          (m.produto_sku && m.produto_sku.toLowerCase().includes(b))
+          (m.produto_sku && m.produto_sku.toLowerCase().includes(b)) ||
+          (m.obra_nome && m.obra_nome.toLowerCase().includes(b))
         );
       }
 
-      return list;
+      return list.slice(0, limite);
     }
 
     if (!db) return [];
@@ -80,12 +108,14 @@ class Movimentacao {
         m.*,
         p.nome as produto_nome,
         p.sku as produto_sku,
-        p.unidade_medida as produto_unidade
+        p.unidade_medida as produto_unidade,
+        COALESCE(m.obra_id, p.obra_id, @padrao_obra) as obra_id,
+        COALESCE(m.almoxarifado_id, p.almoxarifado_id, @padrao_almox) as almoxarifado_id
       FROM movimentacoes m
       JOIN produtos p ON m.produto_id = p.id
       WHERE 1=1
     `;
-    const params = {};
+    const params = { padrao_obra: padrao.obra_id, padrao_almox: padrao.almoxarifado_id };
 
     if (produto_id) {
       sql += ` AND m.produto_id = @produto_id`;
@@ -105,6 +135,16 @@ class Movimentacao {
     if (status_emprestimo) {
       sql += ` AND m.status_emprestimo = @status_emprestimo`;
       params.status_emprestimo = status_emprestimo;
+    }
+
+    if (obra_id) {
+      sql += ` AND COALESCE(m.obra_id, p.obra_id, @padrao_obra) = @obra_id`;
+      params.obra_id = parseInt(obra_id, 10);
+    }
+
+    if (almoxarifado_id) {
+      sql += ` AND COALESCE(m.almoxarifado_id, p.almoxarifado_id, @padrao_almox) = @almoxarifado_id`;
+      params.almoxarifado_id = parseInt(almoxarifado_id, 10);
     }
 
     if (data_inicio && data_inicio.trim()) {
@@ -132,7 +172,7 @@ class Movimentacao {
     sql += ` ORDER BY m.id DESC LIMIT @limite`;
     params.limite = limite;
 
-    return db.prepare(sql).all(params);
+    return db.prepare(sql).all(params).map(m => enriquecerMovComObra(m, { obraById, almoxById, padrao }));
   }
 
   /**
@@ -168,9 +208,9 @@ class Movimentacao {
   }
 
   /**
-   * Registra uma nova movimentação atômica
+   * Registra uma nova movimentação atômica (vinculada à Obra e Almoxarifado do item)
    */
-  static async registrar({ produto_id, tipo, quantidade, motivo, responsavel, documento_ref, colaborador, colaborador_id, status_emprestimo, movimentacao_origem_id }) {
+  static async registrar({ produto_id, tipo, quantidade, motivo, responsavel, documento_ref, colaborador, colaborador_id, status_emprestimo, movimentacao_origem_id, obra_id, almoxarifado_id }) {
     const qtd = parseInt(quantidade, 10);
     if (!qtd || qtd <= 0) {
       throw new Error('A quantidade deve ser um número inteiro maior que zero.');
@@ -185,9 +225,9 @@ class Movimentacao {
     const responsavelFinal = responsavel ? responsavel.trim() : 'Almoxarife';
     const statusFinal = status_emprestimo || (tipo === 'EMPRESTIMO' ? 'PENDENTE' : (tipo === 'DEVOLUCAO' ? 'CONCLUIDO' : null));
     let colabIdFinal = colaborador_id ? parseInt(colaborador_id, 10) : null;
+    const padrao = await Obra.getPadrao();
 
     if (useSupabase && supabase) {
-      // Se não passou o colaborador_id mas passou o nome do colaborador, tenta associar automaticamente
       if (!colabIdFinal && colaboradorFinal && colaboradorFinal.toLowerCase() !== 'balcão') {
         try {
           const { data: c } = await supabase.from('colaboradores').select('id').ilike('nome', colaboradorFinal).limit(1).maybeSingle();
@@ -197,12 +237,14 @@ class Movimentacao {
         }
       }
 
-      const { data: prod, error: errProd } = await supabase.from('produtos').select('id, nome, quantidade, unidade_medida').eq('id', produto_id).single();
+      const { data: prod, error: errProd } = await supabase.from('produtos').select('id, nome, quantidade, unidade_medida, obra_id, almoxarifado_id').eq('id', produto_id).single();
       if (errProd || !prod) {
         throw new Error('Produto selecionado não existe.');
       }
 
-      // Valida saldo e impede saída, empréstimo ou troca de produto zerado
+      const obraIdFinal = obra_id ? parseInt(obra_id, 10) : (prod.obra_id ? Number(prod.obra_id) : padrao.obra_id);
+      const almoxIdFinal = almoxarifado_id ? parseInt(almoxarifado_id, 10) : (prod.almoxarifado_id ? Number(prod.almoxarifado_id) : padrao.almoxarifado_id);
+
       if (fator < 0) {
         const op = tipo === 'EMPRESTIMO' ? 'empréstimo' : (tipo === 'TROCA' ? 'troca' : 'saída');
         const un = prod.unidade_medida || 'UN';
@@ -216,12 +258,10 @@ class Movimentacao {
 
       const novoSaldo = Number(prod.quantidade) + (qtd * fator);
 
-      // Atualiza saldo do produto se a operação afetar estoque
       if (fator !== 0) {
         await supabase.from('produtos').update({ quantidade: novoSaldo }).eq('id', produto_id);
       }
 
-      // Se for devolução e tiver origem vinculada, atualiza o empréstimo original
       if (tipo === 'DEVOLUCAO' && movimentacao_origem_id) {
         try {
           await supabase.from('movimentacoes').update({
@@ -242,9 +282,22 @@ class Movimentacao {
         documento_ref: documento_ref ? documento_ref.trim() : null
       };
 
-      // Tenta inserir com as novas colunas
       try {
         const { data: mov, error: errMov } = await supabase.from('movimentacoes').insert({
+          ...payloadMov,
+          colaborador: colaboradorFinal,
+          colaborador_id: colabIdFinal,
+          status_emprestimo: statusFinal,
+          movimentacao_origem_id: movimentacao_origem_id ? parseInt(movimentacao_origem_id, 10) : null,
+          obra_id: obraIdFinal,
+          almoxarifado_id: almoxIdFinal
+        }).select().single();
+
+        if (errMov) throw errMov;
+
+        return { id: mov.id, produto_id, produto_nome: prod.nome, novo_saldo: novoSaldo };
+      } catch (errSupabase) {
+        const { data: mov2, error: errMov2 } = await supabase.from('movimentacoes').insert({
           ...payloadMov,
           colaborador: colaboradorFinal,
           colaborador_id: colabIdFinal,
@@ -252,45 +305,27 @@ class Movimentacao {
           movimentacao_origem_id: movimentacao_origem_id ? parseInt(movimentacao_origem_id, 10) : null
         }).select().single();
 
-        if (errMov) throw errMov;
-
-        return {
-          id: mov.id,
-          produto_id,
-          produto_nome: prod.nome,
-          novo_saldo: novoSaldo
-        };
-      } catch (errSupabase) {
-        // Fallback caso colunas ainda não existam no Supabase
-        const { data: mov2, error: errMov2 } = await supabase.from('movimentacoes').insert({
-          ...payloadMov,
-          motivo: `${payloadMov.motivo} [Colaborador: ${colaboradorFinal}]`
-        }).select().single();
-
         if (errMov2) throw new Error('Falha ao registrar movimentação no Supabase: ' + errMov2.message);
 
-        return {
-          id: mov2.id,
-          produto_id,
-          produto_nome: prod.nome,
-          novo_saldo: novoSaldo
-        };
+        return { id: mov2.id, produto_id, produto_nome: prod.nome, novo_saldo: novoSaldo };
       }
     }
 
     if (!db) throw new Error('Banco de dados não disponível');
 
     const tx = db.transaction(() => {
-      // Se não passou o colaborador_id mas passou o nome do colaborador, tenta associar automaticamente
       if (!colabIdFinal && colaboradorFinal && colaboradorFinal.toLowerCase() !== 'balcão') {
         const c = db.prepare('SELECT id FROM colaboradores WHERE LOWER(nome) = LOWER(?)').get(colaboradorFinal);
         if (c) colabIdFinal = c.id;
       }
 
-      const produto = db.prepare('SELECT id, nome, quantidade, unidade_medida FROM produtos WHERE id = ?').get(produto_id);
+      const produto = db.prepare('SELECT id, nome, quantidade, unidade_medida, obra_id, almoxarifado_id FROM produtos WHERE id = ?').get(produto_id);
       if (!produto) {
         throw new Error('Produto selecionado não existe.');
       }
+
+      const obraIdFinal = obra_id ? parseInt(obra_id, 10) : (produto.obra_id ? Number(produto.obra_id) : padrao.obra_id);
+      const almoxIdFinal = almoxarifado_id ? parseInt(almoxarifado_id, 10) : (produto.almoxarifado_id ? Number(produto.almoxarifado_id) : padrao.almoxarifado_id);
 
       if (fator < 0) {
         const op = tipo === 'EMPRESTIMO' ? 'empréstimo' : (tipo === 'TROCA' ? 'troca' : 'saída');
@@ -313,7 +348,6 @@ class Movimentacao {
         `).run(novoSaldo, produto_id);
       }
 
-      // Se for devolução e houver empréstimo vinculado, dá baixa no original
       if (tipo === 'DEVOLUCAO' && movimentacao_origem_id) {
         db.prepare(`
           UPDATE movimentacoes 
@@ -325,10 +359,10 @@ class Movimentacao {
       const insertStmt = db.prepare(`
         INSERT INTO movimentacoes (
           produto_id, colaborador_id, tipo, quantidade, motivo, responsavel, documento_ref,
-          colaborador, status_emprestimo, movimentacao_origem_id
+          colaborador, status_emprestimo, movimentacao_origem_id, obra_id, almoxarifado_id
         ) VALUES (
           @produto_id, @colaborador_id, @tipo, @quantidade, @motivo, @responsavel, @documento_ref,
-          @colaborador, @status_emprestimo, @movimentacao_origem_id
+          @colaborador, @status_emprestimo, @movimentacao_origem_id, @obra_id, @almoxarifado_id
         )
       `);
 
@@ -342,7 +376,9 @@ class Movimentacao {
         documento_ref: documento_ref ? documento_ref.trim() : null,
         colaborador: colaboradorFinal,
         status_emprestimo: statusFinal,
-        movimentacao_origem_id: movimentacao_origem_id ? parseInt(movimentacao_origem_id, 10) : null
+        movimentacao_origem_id: movimentacao_origem_id ? parseInt(movimentacao_origem_id, 10) : null,
+        obra_id: obraIdFinal,
+        almoxarifado_id: almoxIdFinal
       });
 
       return {
@@ -388,13 +424,15 @@ class Movimentacao {
   }
 
   /**
-   * Lista todos os empréstimos pendentes de devolução
+   * Lista todos os empréstimos pendentes de devolução (respeitando Obra / Almoxarifado quando informado)
    */
-  static async findEmprestimosPendentes() {
+  static async findEmprestimosPendentes({ obra_id, almoxarifado_id } = {}) {
+    const [{ obraById, almoxById }, padrao] = await Promise.all([Obra.getMapas(), Obra.getPadrao()]);
+
     if (useSupabase && supabase) {
       const { data, error } = await supabase
         .from('movimentacoes')
-        .select('*, produtos(nome, sku, unidade_medida, marca, categoria)')
+        .select('*, produtos(nome, sku, unidade_medida, marca, categoria, obra_id, almoxarifado_id)')
         .eq('tipo', 'EMPRESTIMO')
         .or('status_emprestimo.eq.PENDENTE,status_emprestimo.is.null')
         .order('id', { ascending: false });
@@ -404,85 +442,68 @@ class Movimentacao {
         return [];
       }
 
-      return (data || []).map(m => ({
+      let list = (data || []).map(m => enriquecerMovComObra({
         ...m,
         produto_nome: m.produtos ? m.produtos.nome : 'Item',
         produto_sku: m.produtos ? m.produtos.sku : '',
         produto_unidade: m.produtos ? m.produtos.unidade_medida : 'UN',
         produto_marca: m.produtos ? m.produtos.marca : '',
         produto_categoria: m.produtos ? m.produtos.categoria : ''
-      }));
+      }, { obraById, almoxById, padrao }));
+
+      if (obra_id) list = list.filter(m => String(m.obra_id) === String(obra_id));
+      if (almoxarifado_id) list = list.filter(m => String(m.almoxarifado_id) === String(almoxarifado_id));
+      return list;
     }
 
     if (!db) return [];
 
-    const sql = `
+    let sql = `
       SELECT 
         m.*,
         p.nome as produto_nome,
         p.sku as produto_sku,
         p.unidade_medida as produto_unidade,
         p.marca as produto_marca,
-        p.categoria as produto_categoria
+        p.categoria as produto_categoria,
+        COALESCE(m.obra_id, p.obra_id, @padrao_obra) as obra_id,
+        COALESCE(m.almoxarifado_id, p.almoxarifado_id, @padrao_almox) as almoxarifado_id
       FROM movimentacoes m
       JOIN produtos p ON m.produto_id = p.id
       WHERE m.tipo = 'EMPRESTIMO' 
         AND (m.status_emprestimo = 'PENDENTE' OR m.status_emprestimo IS NULL)
-      ORDER BY m.id DESC
     `;
+    const params = { padrao_obra: padrao.obra_id, padrao_almox: padrao.almoxarifado_id };
 
-    return db.prepare(sql).all();
+    if (obra_id) {
+      sql += ` AND COALESCE(m.obra_id, p.obra_id, @padrao_obra) = @obra_id`;
+      params.obra_id = parseInt(obra_id, 10);
+    }
+    if (almoxarifado_id) {
+      sql += ` AND COALESCE(m.almoxarifado_id, p.almoxarifado_id, @padrao_almox) = @almoxarifado_id`;
+      params.almoxarifado_id = parseInt(almoxarifado_id, 10);
+    }
+
+    sql += ` ORDER BY m.id DESC`;
+    return db.prepare(sql).all(params).map(m => enriquecerMovComObra(m, { obraById, almoxById, padrao }));
   }
 
   /**
-   * Retorna estatísticas rápidas para o painel do Balcão
+   * Retorna estatísticas rápidas para o painel do Balcão (respeitando Obra / Almoxarifado)
    */
-  static async getEstatisticasBalcao() {
+  static async getEstatisticasBalcao({ obra_id, almoxarifado_id } = {}) {
     const hojeYMD = new Date().toISOString().split('T')[0];
+    const [movsRecentes, pendentes] = await Promise.all([
+      this.findAll({ obra_id, almoxarifado_id, limite: 500 }),
+      this.findEmprestimosPendentes({ obra_id, almoxarifado_id })
+    ]);
 
-    if (useSupabase && supabase) {
-      const { data: todasMovs } = await supabase.from('movimentacoes').select('tipo, quantidade, status_emprestimo, criado_em');
-      const list = todasMovs || [];
-
-      const emprestimosAtivos = list.filter(m => m.tipo === 'EMPRESTIMO' && (m.status_emprestimo === 'PENDENTE' || !m.status_emprestimo)).length;
-      const movsHoje = list.filter(m => (m.criado_em || '').startsWith(hojeYMD));
-
-      const totalAtendimentosHoje = movsHoje.length;
-      const entradasHoje = movsHoje.filter(m => m.tipo === 'ENTRADA' || m.tipo === 'DEVOLUCAO').reduce((acc, m) => acc + Number(m.quantidade || 0), 0);
-      const saidasHoje = movsHoje.filter(m => m.tipo === 'SAIDA' || m.tipo === 'EMPRESTIMO').reduce((acc, m) => acc + Number(m.quantidade || 0), 0);
-
-      return {
-        emprestimosAtivos,
-        totalAtendimentosHoje,
-        entradasHoje,
-        saidasHoje
-      };
-    }
-
-    if (!db) {
-      return { emprestimosAtivos: 0, totalAtendimentosHoje: 0, entradasHoje: 0, saidasHoje: 0 };
-    }
-
-    const empCount = db.prepare(`
-      SELECT COUNT(*) as t 
-      FROM movimentacoes 
-      WHERE tipo = 'EMPRESTIMO' AND (status_emprestimo = 'PENDENTE' OR status_emprestimo IS NULL)
-    `).get()?.t || 0;
-
-    const statsHoje = db.prepare(`
-      SELECT 
-        COUNT(*) as total_atendimentos,
-        COALESCE(SUM(CASE WHEN tipo IN ('ENTRADA', 'DEVOLUCAO') THEN quantidade ELSE 0 END), 0) as entradas_hoje,
-        COALESCE(SUM(CASE WHEN tipo IN ('SAIDA', 'EMPRESTIMO') THEN quantidade ELSE 0 END), 0) as saidas_hoje
-      FROM movimentacoes 
-      WHERE date(criado_em) = date('now', 'localtime')
-    `).get();
-
+    const movsHoje = (movsRecentes || []).filter(m => String(m.criado_em || '').startsWith(hojeYMD));
     return {
-      emprestimosAtivos: empCount,
-      totalAtendimentosHoje: statsHoje?.total_atendimentos || 0,
-      entradasHoje: statsHoje?.entradas_hoje || 0,
-      saidasHoje: statsHoje?.saidas_hoje || 0
+      emprestimosAtivos: (pendentes || []).length,
+      totalAtendimentosHoje: movsHoje.length,
+      entradasHoje: movsHoje.filter(m => m.tipo === 'ENTRADA' || m.tipo === 'DEVOLUCAO').reduce((acc, m) => acc + Number(m.quantidade || 0), 0),
+      saidasHoje: movsHoje.filter(m => m.tipo === 'SAIDA' || m.tipo === 'EMPRESTIMO').reduce((acc, m) => acc + Number(m.quantidade || 0), 0)
     };
   }
 
