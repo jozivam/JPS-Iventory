@@ -378,21 +378,14 @@
 
         <div class="form-group">
           <label class="form-label">Item de Origem (somente itens com saldo) <span class="required">*</span></label>
-          <input type="text" id="filtro-busca-transf" class="form-control" placeholder="Filtrar item por nome, SKU ou obra..." style="margin-bottom: 0.4rem;" oninput="filtrarSelectTransf(this.value)">
-          <select name="produto_origem_id" id="select-prod-origem-transf" class="form-control" required>
-            <option value="">Selecione o item e o almoxarifado de origem...</option>
-            <% (produtosComSaldo || []).forEach(p => { %>
-              <option value="<%= p.id %>">
-                [<%= p.obra_nome || 'Obra Principal' %> › <%= p.almoxarifado_nome || 'Almox. Central' %>] [<%= p.sku %>] <%= p.nome %> — Saldo: <%= p.quantidade %> <%= p.unidade_medida || 'UN' %>
-              </option>
-            <% }) %>
-          </select>
+          <div id="cb-transf-obras-wrapper"></div>
         </div>
 
         <div class="form-row-responsive" style="margin-bottom: 0;">
           <div class="form-group">
             <label class="form-label">Quantidade a Transferir <span class="required">*</span></label>
-            <input type="number" name="quantidade" class="form-control" min="1" value="1" required>
+            <input type="number" name="quantidade" id="input-qtd-transf-obras" class="form-control" min="1" value="1" required>
+            <small class="form-help" id="help-qtd-transf-obras">Informe a quantidade a transferir.</small>
           </div>
           <div class="form-group">
             <label class="form-label">Nº Guia / NF / Romaneio</label>
@@ -402,7 +395,7 @@
 
         <div class="form-group">
           <label class="form-label">Obra / Almoxarifado de Destino <span class="required">*</span></label>
-          <select name="almoxarifado_destino_id" class="form-control" required>
+          <select name="almoxarifado_destino_id" id="select-destino-transf-obras" class="form-control" required>
             <option value="">Selecione o destino...</option>
             <% (todosAlmoxarifadosAtivos || []).forEach(a => { %>
               <option value="<%= a.id %>"><%= a.obra_nome %> (<%= a.obra_codigo %>) › <%= a.nome %> (<%= a.codigo %>)</option>
@@ -482,15 +475,49 @@
     window.abrirModal('modal-form-almoxarifado');
   }
 
-  function filtrarSelectTransf(termo) {
-    const sel = document.getElementById('select-prod-origem-transf');
-    if (!sel) return;
-    const q = String(termo || '').trim().toLowerCase();
-    Array.from(sel.options).forEach((opt, idx) => {
-      if (idx === 0) return;
-      opt.hidden = q ? !opt.textContent.toLowerCase().includes(q) : false;
-    });
-  }
+  const ITENS_TRANSF_OBRAS = <%- JSON.stringify((produtosComSaldo || []).map(p => ({
+    value: p.id,
+    label: `[${p.sku}] ${p.nome}`,
+    sublabel: `${p.obra_nome || 'Obra Principal'}${p.almoxarifado_nome ? ' › ' + p.almoxarifado_nome : ''}`,
+    badge: `${p.quantidade} ${p.unidade_medida || 'UN'}`,
+    searchText: `${p.sku} ${p.nome} ${p.obra_nome || ''} ${p.almoxarifado_nome || ''} ${p.tag || ''} ${p.patrimonio || ''}`,
+    meta: { max: Number(p.quantidade || 0), almoxId: p.almoxarifado_id || '' }
+  }))) %>;
+
+  document.addEventListener('DOMContentLoaded', () => {
+    if (window.JpsSmartCombobox) {
+      window.JpsSmartCombobox.create({
+        containerId: 'cb-transf-obras-wrapper',
+        inputName: 'produto_origem_id',
+        placeholder: 'Digite o nome, SKU, PTM ou canteiro do item...',
+        required: true,
+        items: ITENS_TRANSF_OBRAS,
+        emptyText: 'Nenhum item com saldo encontrado.',
+        onSelect: (item) => {
+          const qtdInput = document.getElementById('input-qtd-transf-obras');
+          const helpEl = document.getElementById('help-qtd-transf-obras');
+          const selDest = document.getElementById('select-destino-transf-obras');
+          const maxQtd = item && item.meta ? Number(item.meta.max || 0) : 0;
+          const almoxOrigem = item && item.meta ? String(item.meta.almoxId || '') : '';
+          if (qtdInput && maxQtd > 0) {
+            qtdInput.max = maxQtd;
+            if (parseInt(qtdInput.value || '1', 10) > maxQtd) qtdInput.value = maxQtd;
+            if (helpEl) helpEl.textContent = `Saldo disponível na origem: ${maxQtd} unidade(s).`;
+          } else if (qtdInput) {
+            qtdInput.removeAttribute('max');
+            if (helpEl) helpEl.textContent = 'Informe a quantidade a transferir.';
+          }
+          if (selDest) {
+            Array.from(selDest.options).forEach((o, idx) => {
+              if (idx === 0) return;
+              o.hidden = almoxOrigem ? (String(o.value) === almoxOrigem) : false;
+            });
+            if (selDest.value && String(selDest.value) === almoxOrigem) selDest.value = '';
+          }
+        }
+      });
+    }
+  });
 </script>
 
 <%- include('../layouts/footer') %>

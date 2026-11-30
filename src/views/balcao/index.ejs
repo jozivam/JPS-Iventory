@@ -191,14 +191,7 @@
           <i class="fa-solid fa-list-check"></i> Selecione o Empréstimo Ativo a ser Devolvido (Opcional):
         </label>
         <% if (emprestimosPendentes && emprestimosPendentes.length > 0) { %>
-          <select id="select-emprestimo-origem" class="form-select" onchange="preencherDevolucao(this.value)">
-            <option value="">-- Selecione para preencher automaticamente --</option>
-            <% emprestimosPendentes.forEach(emp => { %>
-              <option value="<%= emp.id %>" data-prodid="<%= emp.produto_id %>" data-qtd="<%= emp.quantidade %>" data-colab="<%= emp.colaborador || emp.responsavel %>" data-doc="DEV-MOV-<%= String(emp.id).padStart(4, '0') %>">
-                [MOV-<%= String(emp.id).padStart(4, '0') %>] <%= emp.produto_nome %> • <%= emp.quantidade %> UN com <%= emp.colaborador || emp.responsavel %>
-              </option>
-            <% }) %>
-          </select>
+          <div id="cb-balcao-emprestimo-origem"></div>
         <% } else { %>
           <div style="font-size: 0.8rem; color: #0E7490;">
             Não há ferramentas emprestadas em aberto no momento. Você pode registrar uma devolução manual avulsa abaixo.
@@ -1139,17 +1132,18 @@
     }
   });
 
+  const LISTA_EMPRESTIMOS_PENDENTES_BALCAO = <%- JSON.stringify(emprestimosPendentes || []) %>;
+
   function preencherDevolucao(emprestimoId) {
     if (!emprestimoId) return;
 
-    const select = document.getElementById('select-emprestimo-origem');
-    const opt = select.options[select.selectedIndex];
-    if (!opt) return;
+    const emp = LISTA_EMPRESTIMOS_PENDENTES_BALCAO.find(e => String(e.id) === String(emprestimoId));
+    if (!emp) return;
 
-    const prodId = opt.getAttribute('data-prodid');
-    const qtd = opt.getAttribute('data-qtd');
-    const colab = opt.getAttribute('data-colab');
-    const doc = opt.getAttribute('data-doc');
+    const prodId = emp.produto_id;
+    const qtd = emp.quantidade;
+    const colab = emp.colaborador || emp.responsavel || '';
+    const doc = `DEV-MOV-${String(emp.id).padStart(4, '0')}`;
 
     if (prodId) {
       selecionarProdutoCombobox(parseInt(prodId, 10));
@@ -1160,7 +1154,16 @@
     }
 
     if (colab) {
-      document.getElementById('balcao-colaborador-input').value = colab;
+      const colabMatch = (typeof LISTA_COLABORADORES_BALCAO !== 'undefined' ? LISTA_COLABORADORES_BALCAO : []).find(
+        c => (c.nome || '').trim().toLowerCase() === colab.trim().toLowerCase()
+      );
+      if (colabMatch && typeof selecionarColaboradorCombobox === 'function') {
+        selecionarColaboradorCombobox(colabMatch.id);
+      } else {
+        document.getElementById('balcao-colaborador-input').value = colab;
+        const inputVis = document.getElementById('balcao-colaborador-busca');
+        if (inputVis) inputVis.value = colab;
+      }
     }
 
     if (doc) {
@@ -1173,6 +1176,39 @@
       validarEstoqueOperacao();
     }
   }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    if (window.JpsSmartCombobox && document.getElementById('cb-balcao-emprestimo-origem') && LISTA_EMPRESTIMOS_PENDENTES_BALCAO.length > 0) {
+      window.cbBalcaoEmprestimoOrigem = window.JpsSmartCombobox.create({
+        containerId: 'cb-balcao-emprestimo-origem',
+        inputName: '',
+        placeholder: 'Digite o colaborador, item ou código MOV para localizar o empréstimo...',
+        iconClass: 'fa-solid fa-magnifying-glass',
+        height: '40px',
+        required: false,
+        emptyText: 'Nenhum empréstimo em aberto encontrado.',
+        items: LISTA_EMPRESTIMOS_PENDENTES_BALCAO.map(emp => {
+          const cod = `MOV-${String(emp.id).padStart(4, '0')}`;
+          const col = emp.colaborador || emp.responsavel || 'Não informado';
+          return {
+            value: String(emp.id),
+            label: `[${cod}] ${emp.produto_nome}`,
+            sublabel: `Com: ${col}${emp.produto_sku ? ' • SKU ' + emp.produto_sku : ''}`,
+            badge: `${emp.quantidade} ${emp.produto_unidade || 'UN'}`,
+            badgeStyle: 'background:#FEF3C7;color:#92400E;border-color:#FDE68A;',
+            searchText: `${cod} ${emp.produto_nome || ''} ${emp.produto_sku || ''} ${col}`
+          };
+        }),
+        onSelect: (item) => {
+          if (item && item.value) {
+            preencherDevolucao(item.value);
+          } else {
+            document.getElementById('balcao-origem-id').value = '';
+          }
+        }
+      });
+    }
+  });
 
   // =========================================================================
   // VALIDAÇÃO EM TEMPO REAL DE ESTOQUE ZERADO E SALDO DISPONÍVEL

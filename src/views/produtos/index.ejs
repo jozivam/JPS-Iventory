@@ -1449,15 +1449,7 @@
 
         <div class="form-group">
           <label class="form-label">Item a Transferir (com saldo disponível) <span class="required">*</span></label>
-          <input type="text" id="busca-item-transf-inv" class="form-control" placeholder="Filtrar item por nome ou SKU..." style="margin-bottom: 0.4rem;" oninput="filtrarOpcoesTransfInv(this.value)">
-          <select name="produto_origem_id" id="select-item-transf-inv" class="form-control" required onchange="atualizarLimiteTransfInv()">
-            <option value="">Selecione o produto...</option>
-            <% (produtos || []).filter(item => Number(item.quantidade || 0) > 0).forEach(item => { %>
-              <option value="<%= item.id %>" data-max="<%= item.quantidade %>" data-almox="<%= item.almoxarifado_id || '' %>">
-                [<%= item.sku %>] <%= item.nome %> — Saldo: <%= item.quantidade %> <%= item.unidade_medida || 'UN' %> (<%= item.obra_nome || 'Obra' %>)
-              </option>
-            <% }) %>
-          </select>
+          <div id="cb-transf-inv-wrapper"></div>
         </div>
 
         <div class="form-row-responsive" style="margin-bottom: 0;">
@@ -1501,44 +1493,51 @@
 </div>
 
 <script>
+  const ITENS_TRANSF_INV = <%- JSON.stringify((produtos || []).filter(item => Number(item.quantidade || 0) > 0).map(item => ({
+    value: item.id,
+    label: `[${item.sku}] ${item.nome}`,
+    sublabel: `${item.obra_nome || 'Obra Principal'}${item.categoria ? ' • ' + item.categoria : ''}${item.tag ? ' • TAG:' + item.tag : ''}`,
+    badge: `${item.quantidade} ${item.unidade_medida || 'UN'}`,
+    searchText: `${item.sku} ${item.nome} ${item.tag || ''} ${item.patrimonio || ''} ${item.ca || ''} ${item.marca || ''} ${item.obra_nome || ''}`,
+    meta: { max: Number(item.quantidade || 0), almoxId: item.almoxarifado_id || '' }
+  }))) %>;
+
+  let cbTransfInv = null;
+  document.addEventListener('DOMContentLoaded', () => {
+    if (window.JpsSmartCombobox) {
+      cbTransfInv = window.JpsSmartCombobox.create({
+        containerId: 'cb-transf-inv-wrapper',
+        inputName: 'produto_origem_id',
+        placeholder: 'Digite o nome, SKU, TAG ou PTM do item para selecionar...',
+        required: true,
+        items: ITENS_TRANSF_INV,
+        emptyText: 'Nenhum item com saldo encontrado.',
+        onSelect: (item) => atualizarLimiteTransfInv(item)
+      });
+    }
+  });
+
   function abrirModalTransferirProduto(prodInfo) {
     const retInput = document.getElementById('transf-prod-return-to');
     if (retInput) retInput.value = window.location.pathname + window.location.search;
 
-    const buscaEl = document.getElementById('busca-item-transf-inv');
-    if (buscaEl) {
-      buscaEl.value = '';
-      filtrarOpcoesTransfInv('');
+    if (cbTransfInv) {
+      cbTransfInv.setValue(prodInfo && prodInfo.id ? prodInfo.id : '', true);
     }
-
-    const selProd = document.getElementById('select-item-transf-inv');
-    if (selProd) {
-      selProd.value = prodInfo && prodInfo.id ? String(prodInfo.id) : '';
-    }
-    atualizarLimiteTransfInv();
     window.abrirModal('modal-transferir-produto');
+    if (!prodInfo && cbTransfInv) {
+      setTimeout(() => cbTransfInv.focus(), 80);
+    }
   }
 
-  function filtrarOpcoesTransfInv(termo) {
-    const sel = document.getElementById('select-item-transf-inv');
-    if (!sel) return;
-    const q = String(termo || '').trim().toLowerCase();
-    Array.from(sel.options).forEach((opt, idx) => {
-      if (idx === 0) return;
-      opt.hidden = q ? !opt.textContent.toLowerCase().includes(q) : false;
-    });
-  }
-
-  function atualizarLimiteTransfInv() {
-    const selProd = document.getElementById('select-item-transf-inv');
+  function atualizarLimiteTransfInv(itemSelecionado) {
     const qtdInput = document.getElementById('input-qtd-transf-inv');
     const helpEl = document.getElementById('help-qtd-transf-inv');
     const selDest = document.getElementById('select-destino-transf-inv');
-    if (!selProd || !qtdInput) return;
+    if (!qtdInput) return;
 
-    const opt = selProd.options[selProd.selectedIndex];
-    const maxQtd = opt ? parseInt(opt.getAttribute('data-max') || '0', 10) : 0;
-    const almoxOrigem = opt ? (opt.getAttribute('data-almox') || '') : '';
+    const maxQtd = itemSelecionado && itemSelecionado.meta ? Number(itemSelecionado.meta.max || 0) : 0;
+    const almoxOrigem = itemSelecionado && itemSelecionado.meta ? String(itemSelecionado.meta.almoxId || '') : '';
 
     if (maxQtd > 0) {
       qtdInput.max = maxQtd;
@@ -1553,9 +1552,9 @@
     if (selDest) {
       Array.from(selDest.options).forEach((o, idx) => {
         if (idx === 0) return;
-        o.hidden = almoxOrigem ? (String(o.value) === String(almoxOrigem)) : false;
+        o.hidden = almoxOrigem ? (String(o.value) === almoxOrigem) : false;
       });
-      if (selDest.value && String(selDest.value) === String(almoxOrigem)) {
+      if (selDest.value && String(selDest.value) === almoxOrigem) {
         selDest.value = '';
       }
     }

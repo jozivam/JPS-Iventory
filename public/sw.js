@@ -3,14 +3,15 @@
  * Cacheia assets, fontes, ícones e telas principais para funcionamento rápido e offline.
  */
 
-const STATIC_CACHE = 'jps-almox-static-v10';
-const PAGES_CACHE = 'jps-almox-pages-v10';
+const STATIC_CACHE = 'jps-almox-static-v11';
+const PAGES_CACHE = 'jps-almox-pages-v11';
 
 const CORE_ASSETS = [
   '/css/style.css',
   '/js/main.js',
   '/js/offline-manager.js',
   '/js/assinatura-pad.js',
+  '/js/smart-combobox.js',
   '/manifest.json',
   '/icons/icon-192.png',
   '/icons/icon-512.png'

@@ -227,14 +227,7 @@
       <% if (['geral', 'movimentacoes', 'colaboradores', 'emprestimos'].includes(tipoRelatorio)) { %>
         <div>
           <label class="form-label" style="font-size: 0.75rem; margin-bottom: 0.25rem;">Colaborador</label>
-          <select name="colaborador_id" class="form-control" style="height: 38px;">
-            <option value="">Todos os Colaboradores</option>
-            <% opcoesFiltro.colaboradores.forEach(c => { %>
-              <option value="<%= c.id %>" <%= String(filtros.colaborador_id) === String(c.id) ? 'selected' : '' %>>
-                <%= c.nome %><%= c.matricula ? ` (${c.matricula})` : '' %>
-              </option>
-            <% }) %>
-          </select>
+          <div id="cb-rel-colab-wrapper"></div>
         </div>
 
         <div>
@@ -809,6 +802,29 @@
   function limparAtalhoPeriodoRel() {
     document.getElementById('rel-input-periodo').value = 'personalizado';
   }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const colabsRel = <%- JSON.stringify((opcoesFiltro && opcoesFiltro.colaboradores) ? opcoesFiltro.colaboradores : []) %>;
+    const colabInicialRel = <%- JSON.stringify(filtros.colaborador_id ? String(filtros.colaborador_id) : '') %>;
+    if (window.JpsSmartCombobox && document.getElementById('cb-rel-colab-wrapper')) {
+      window.cbRelatorioColab = window.JpsSmartCombobox.create({
+        containerId: 'cb-rel-colab-wrapper',
+        inputName: 'colaborador_id',
+        placeholder: 'Todos os Colaboradores (digite)...',
+        iconClass: 'fa-solid fa-user',
+        height: '38px',
+        required: false,
+        initialValue: colabInicialRel,
+        emptyText: 'Nenhum colaborador encontrado.',
+        items: colabsRel.map(c => ({
+          value: String(c.id),
+          label: c.nome,
+          sublabel: [c.matricula, c.cargo, c.departamento].filter(Boolean).join(' • '),
+          searchText: `${c.nome || ''} ${c.matricula || ''} ${c.cargo || ''} ${c.departamento || ''}`
+        }))
+      });
+    }
+  });
 </script>
 
 <%- include('../layouts/footer') %>

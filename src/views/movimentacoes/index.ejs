@@ -491,14 +491,10 @@
               </div>
             </div>
 
-            <!-- Material -->
+            <!-- Material com Pesquisa Inteligente -->
             <div class="form-group full-width">
-              <label class="form-label" for="modal-edit-produto-id">Material / Item</label>
-              <select id="modal-edit-produto-id" name="produto_id" class="form-select" required>
-                <% produtos.forEach(p => { %>
-                  <option value="<%= p.id %>">[<%= p.sku %>] <%= p.nome %> (Saldo atual: <%= p.quantidade %> <%= p.unidade_medida %>)</option>
-                <% }) %>
-              </select>
+              <label class="form-label">Material / Item</label>
+              <div id="cb-modal-edit-prod-wrapper"></div>
             </div>
 
             <!-- Quantidade -->
@@ -737,7 +733,11 @@
       document.getElementById('modal-edit-tipo-troca').checked = true;
     }
 
-    document.getElementById('modal-edit-produto-id').value = m.produto_id;
+    if (window.cbModalEditProd) {
+      window.cbModalEditProd.setValue(m.produto_id, false);
+    } else if (document.getElementById('modal-edit-produto-id')) {
+      document.getElementById('modal-edit-produto-id').value = m.produto_id;
+    }
     document.getElementById('modal-edit-mov-qtd').value = m.quantidade;
     document.getElementById('modal-edit-mov-resp').value = m.responsavel || '';
     const inputColabEdit = document.getElementById('modal-edit-mov-colab');
@@ -798,6 +798,24 @@
       quantidade: p.quantidade || 0,
       unidade_medida: p.unidade_medida || 'UN'
     }))) %>;
+
+    if (window.JpsSmartCombobox) {
+      window.cbModalEditProd = window.JpsSmartCombobox.create({
+        containerId: 'cb-modal-edit-prod-wrapper',
+        inputName: 'produto_id',
+        hiddenInputId: 'modal-edit-produto-id',
+        placeholder: 'Digite nome, SKU, TAG ou PTM do material...',
+        required: true,
+        items: PRODUTOS_MOV.map(p => ({
+          value: p.id,
+          label: `[${p.sku}] ${p.nome}`,
+          sublabel: `${p.categoria}${p.marca ? ' • ' + p.marca : ''}${p.tag ? ' • TAG:' + p.tag : ''}`,
+          badge: `Saldo: ${p.quantidade} ${p.unidade_medida}`,
+          searchText: `${p.sku} ${p.nome} ${p.marca} ${p.categoria} ${p.tag} ${p.patrimonio} ${p.ca}`
+        })),
+        emptyText: 'Nenhum material encontrado.'
+      });
+    }
 
     const inputBusca = document.getElementById('mov-produto-busca');
     const inputHidden = document.getElementById('mov-produto-id-hidden');

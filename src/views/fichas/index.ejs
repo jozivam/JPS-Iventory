@@ -353,16 +353,8 @@
       <span style="font-size: 0.82rem; color: var(--text-muted);">| Trocar colaborador:</span>
     </div>
 
-    <div style="min-width: 250px;">
-      <select class="form-control" style="font-weight: 700; height: 38px; font-size: 0.85rem;" onchange="window.location.href='/fichas?colaborador_id=' + this.value">
-        <% if (colaboradores && colaboradores.length > 0) { %>
-          <% colaboradores.forEach(col => { %>
-            <option value="<%= col.id %>" <%= (colaboradorAtual && String(colaboradorAtual.id) === String(col.id)) ? 'selected' : '' %>>
-              <%= col.nome %> (<%= col.matricula || 'Sem matrícula' %>) <%= col.temPendencia ? `• ⚠️ ${col.ferramentasEmAberto} em aberto` : '• ✅ Regular' %>
-            </option>
-          <% }) %>
-        <% } %>
-      </select>
+    <div style="min-width: 280px; flex: 0 1 360px;">
+      <div id="cb-ficha-trocar-colab"></div>
     </div>
   </div>
 
@@ -1178,6 +1170,43 @@ document.addEventListener('click', (e) => {
   const wrapper = document.getElementById('busca-ficha-wrapper');
   if (wrapper && !wrapper.contains(e.target)) {
     if (dropdownFicha) dropdownFicha.style.display = 'none';
+  }
+});
+
+// Combobox inteligente para trocar de colaborador dentro da Ficha Individual
+document.addEventListener('DOMContentLoaded', () => {
+  const elTrocar = document.getElementById('cb-ficha-trocar-colab');
+  const colabAtualId = <%- JSON.stringify(colaboradorAtual ? String(colaboradorAtual.id) : '') %>;
+  if (elTrocar && window.JpsSmartCombobox) {
+    window.cbFichaTrocarColab = window.JpsSmartCombobox.create({
+      containerId: 'cb-ficha-trocar-colab',
+      inputName: '',
+      placeholder: 'Digite nome ou matrícula para trocar...',
+      iconClass: 'fa-solid fa-user',
+      height: '38px',
+      required: false,
+      initialValue: colabAtualId,
+      emptyText: 'Nenhum colaborador encontrado.',
+      items: (LISTA_COLABORADORES_FICHAS || []).map(c => {
+        const qtdPend = Number(c.ferramentasEmAberto || 0);
+        const temPend = Boolean(c.temPendencia || qtdPend > 0);
+        return {
+          value: String(c.id),
+          label: `${c.nome}${c.matricula ? ' (' + c.matricula + ')' : ''}`,
+          sublabel: [c.cargo, c.departamento].filter(Boolean).join(' • '),
+          badge: temPend ? `⚠️ ${qtdPend} em posse` : '✅ Regular',
+          badgeStyle: temPend
+            ? 'background:#FEF3C7;color:#92400E;border-color:#FDE68A;'
+            : 'background:#D1FAE5;color:#065F46;border-color:#A7F3D0;',
+          searchText: `${c.nome || ''} ${c.matricula || ''} ${c.cargo || ''} ${c.departamento || ''}`
+        };
+      }),
+      onSelect: (item) => {
+        if (item && item.value && String(item.value) !== String(colabAtualId)) {
+          window.location.href = '/fichas?colaborador_id=' + encodeURIComponent(item.value);
+        }
+      }
+    });
   }
 });
 </script>
