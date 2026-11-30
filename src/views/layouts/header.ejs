@@ -107,16 +107,6 @@
           <a href="/busca" class="btn-topbar-icon topbar-icon-mobile" title="Busca geral no sistema" aria-label="Buscar">
             <i class="fa-solid fa-magnifying-glass"></i>
           </a>
-          <a href="/relatorios" class="btn-topbar-icon topbar-icon-desktop" title="Central de Relatórios (PDF / Excel)">
-            <i class="fa-solid fa-chart-column"></i>
-          </a>
-          <a href="/movimentacoes" class="btn-topbar-icon topbar-icon-desktop" title="Movimentações">
-            <i class="fa-regular fa-envelope"></i>
-          </a>
-          <a href="/produtos?status=BAIXO" class="btn-topbar-icon" title="Alertas de Estoque Baixo" aria-label="Alertas de Estoque Baixo">
-            <i class="fa-regular fa-bell"></i>
-            <span class="topbar-badge-dot"></span>
-          </a>
           <% if (typeof usuarioLogado !== 'undefined' && usuarioLogado) { %>
             <form action="/logout" method="POST" class="topbar-icon-desktop" style="margin: 0; display: inline-flex;">
               <button type="submit" class="btn-topbar-icon" title="Sair da conta (<%= usuarioLogado.nome %>)" aria-label="Sair" style="color: var(--danger-text);">
