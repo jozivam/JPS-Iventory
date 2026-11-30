@@ -34,12 +34,12 @@
     <main class="app-main">
       <!-- Topbar com Busca Geral no Sistema -->
       <header class="topbar">
-        <div style="display: flex; align-items: center; gap: 0.65rem; flex: 1; min-width: 0; max-width: 600px;">
-          <button id="btn-toggle-sidebar" class="btn-topbar-icon d-md-none" aria-label="Abrir Menu">
+        <div class="topbar-left">
+          <button id="btn-toggle-sidebar" class="btn-topbar-icon d-md-none" type="button" aria-label="Abrir Menu">
             <i class="fa-solid fa-bars"></i>
           </button>
           
-          <div class="topbar-search" style="width: 100%;">
+          <div class="topbar-search">
             <i class="fa-solid fa-magnifying-glass"></i>
             <form action="/busca" method="GET" style="margin: 0; width: 100%;">
               <input 
@@ -52,19 +52,19 @@
           </div>
         </div>
 
-        <div class="topbar-actions" style="gap: 0.5rem;">
+        <div class="topbar-actions">
           <% if (typeof usuarioLogado !== 'undefined' && usuarioLogado && typeof contextoObra !== 'undefined' && contextoObra) { %>
             <% if (contextoObra.podeTrocarObra || contextoObra.podeTrocarAlmox) { %>
-              <form action="/contexto/obra" method="POST" id="form-troca-contexto-obra" style="margin: 0; display: inline-flex; align-items: center;">
+              <form action="/contexto/obra" method="POST" id="form-troca-contexto-obra" class="topbar-obra-form">
                 <input type="hidden" name="redirect_to" id="input-ctx-redirect" value="">
-                <div style="position: relative; display: inline-flex; align-items: center;">
-                  <i class="fa-solid <%= contextoObra.modoGlobal ? 'fa-globe' : 'fa-helmet-safety' %>" style="position: absolute; left: 0.65rem; font-size: 0.78rem; color: <%= contextoObra.modoGlobal ? '#4F46E5' : '#0F766E' %>; pointer-events: none;"></i>
+                <div class="topbar-obra-wrap">
+                  <i class="fa-solid <%= contextoObra.modoGlobal ? 'fa-globe' : 'fa-helmet-safety' %> topbar-obra-icon" style="color: <%= contextoObra.modoGlobal ? '#4F46E5' : '#0F766E' %>;"></i>
                   <select
                     name="destino_ctx"
+                    class="topbar-obra-select <%= contextoObra.modoGlobal ? 'is-global' : 'is-obra' %>"
                     aria-label="Selecionar Obra ou Almoxarifado"
                     title="Trocar Obra / Almoxarifado ativo"
                     onchange="document.getElementById('input-ctx-redirect').value = window.location.pathname + window.location.search; this.form.submit();"
-                    style="height: 36px; padding: 0 1.75rem 0 1.95rem; border-radius: 9px; border: 1.5px solid <%= contextoObra.modoGlobal ? '#C7D2FE' : '#99F6E4' %>; background: <%= contextoObra.modoGlobal ? '#EEF2FF' : '#F0FDFA' %>; color: <%= contextoObra.modoGlobal ? '#3730A3' : '#115E59' %>; font-size: 0.78rem; font-weight: 700; cursor: pointer; max-width: 245px; font-family: inherit;"
                   >
                     <% if (contextoObra.podeTrocarObra) { %>
                       <option value="ALL" <%= contextoObra.modoGlobal ? 'selected' : '' %>>Todas as Obras (Geral)</option>
@@ -88,33 +88,37 @@
                 </div>
               </form>
             <% } else { %>
-              <span class="status-pill" title="Obra / Almoxarifado vinculado ao seu perfil" style="background: #F0FDFA; color: #115E59; border: 1px solid #99F6E4; font-size: 0.74rem; padding: 0.3rem 0.7rem; display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 700; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                <i class="fa-solid fa-helmet-safety"></i> <%= contextoObra.labelAtivo %>
+              <span class="status-pill topbar-obra-pill" title="Obra / Almoxarifado vinculado ao seu perfil">
+                <i class="fa-solid fa-helmet-safety"></i> <span class="topbar-obra-pill-text"><%= contextoObra.labelAtivo %></span>
               </span>
             <% } %>
           <% } %>
 
           <% if (typeof usuarioLogado !== 'undefined' && usuarioLogado && usuarioLogado.nivel_acesso === 'VISUALIZADOR') { %>
-            <span class="status-pill" title="Perfil somente consulta" style="background: #E0F2FE; color: #0369A1; border: 1px solid #BAE6FD; font-size: 0.73rem; padding: 0.25rem 0.65rem; display: inline-flex; align-items: center; gap: 0.35rem;">
+            <span class="status-pill topbar-role-pill" title="Perfil somente consulta" style="background: #E0F2FE; color: #0369A1; border: 1px solid #BAE6FD; font-size: 0.73rem; padding: 0.25rem 0.65rem; display: inline-flex; align-items: center; gap: 0.35rem;">
               <i class="fa-solid fa-eye"></i> Somente Leitura
             </span>
           <% } else if (typeof usuarioLogado !== 'undefined' && usuarioLogado && usuarioLogado.nivel_acesso === 'OPERADOR_FICHAS') { %>
-            <span class="status-pill" title="Visualização e lançamentos em fichas de colaboradores" style="background: #CCFBF1; color: #0F766E; border: 1px solid #99F6E4; font-size: 0.73rem; padding: 0.25rem 0.65rem; display: inline-flex; align-items: center; gap: 0.35rem;">
+            <span class="status-pill topbar-role-pill" title="Visualização e lançamentos em fichas de colaboradores" style="background: #CCFBF1; color: #0F766E; border: 1px solid #99F6E4; font-size: 0.73rem; padding: 0.25rem 0.65rem; display: inline-flex; align-items: center; gap: 0.35rem;">
               <i class="fa-solid fa-clipboard-check"></i> Operador de Fichas
             </span>
           <% } %>
-          <a href="/relatorios" class="btn-topbar-icon" title="Central de Relatórios (PDF / Excel)">
+
+          <a href="/busca" class="btn-topbar-icon topbar-icon-mobile" title="Busca geral no sistema" aria-label="Buscar">
+            <i class="fa-solid fa-magnifying-glass"></i>
+          </a>
+          <a href="/relatorios" class="btn-topbar-icon topbar-icon-desktop" title="Central de Relatórios (PDF / Excel)">
             <i class="fa-solid fa-chart-column"></i>
           </a>
-          <a href="/movimentacoes" class="btn-topbar-icon" title="Movimentações">
+          <a href="/movimentacoes" class="btn-topbar-icon topbar-icon-desktop" title="Movimentações">
             <i class="fa-regular fa-envelope"></i>
           </a>
-          <a href="/produtos?status=BAIXO" class="btn-topbar-icon" title="Alertas de Estoque Baixo">
+          <a href="/produtos?status=BAIXO" class="btn-topbar-icon" title="Alertas de Estoque Baixo" aria-label="Alertas de Estoque Baixo">
             <i class="fa-regular fa-bell"></i>
             <span class="topbar-badge-dot"></span>
           </a>
           <% if (typeof usuarioLogado !== 'undefined' && usuarioLogado) { %>
-            <form action="/logout" method="POST" style="margin: 0; display: inline-flex;">
+            <form action="/logout" method="POST" class="topbar-icon-desktop" style="margin: 0; display: inline-flex;">
               <button type="submit" class="btn-topbar-icon" title="Sair da conta (<%= usuarioLogado.nome %>)" aria-label="Sair" style="color: var(--danger-text);">
                 <i class="fa-solid fa-right-from-bracket"></i>
               </button>

@@ -3,8 +3,8 @@
  * Cacheia assets, fontes, ícones e telas principais para funcionamento rápido e offline.
  */
 
-const STATIC_CACHE = 'jps-almox-static-v11';
-const PAGES_CACHE = 'jps-almox-pages-v11';
+const STATIC_CACHE = 'jps-almox-static-v12';
+const PAGES_CACHE = 'jps-almox-pages-v12';
 
 const CORE_ASSETS = [
   '/css/style.css',

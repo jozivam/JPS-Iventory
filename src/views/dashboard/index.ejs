@@ -163,10 +163,10 @@
 <!-- ========================================================================= -->
 <!-- CORPO PRINCIPAL DO DASHBOARD (2 COLUNAS)                                  -->
 <!-- ========================================================================= -->
-<div style="display: grid; grid-template-columns: 2fr 1.15fr; gap: 1.5rem; align-items: start;" class="dashboard-grid-responsive">
+<div class="dashboard-grid-responsive">
   
   <!-- COLUNA PRINCIPAL ESQUERDA -->
-  <div style="display: flex; flex-direction: column; gap: 1.5rem;">
+  <div style="display: flex; flex-direction: column; gap: 1.5rem; min-width: 0;">
     
     <!-- 1. PAINEL DE REQUISIÇÕES PENDENTES (AÇÃO DO ALMOXARIFE) -->
     <div class="table-card" id="secao-requisicoes-pendentes" style="padding: 0; overflow: hidden; border: 1.5px solid <%= metricas.requisicoes.estatisticas.pendentes > 0 ? '#FCD34D' : 'var(--border-color)' %>;">
