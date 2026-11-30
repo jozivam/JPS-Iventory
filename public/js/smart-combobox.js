@@ -72,21 +72,20 @@
       }
       .jps-cb-dropdown {
         display: none;
-        position: absolute;
-        top: calc(100% + 4px);
-        left: 0;
-        right: 0;
+        position: fixed;
         background: #ffffff;
         border: 1.5px solid var(--border-color, #cbd5e1);
-        border-radius: 10px;
-        box-shadow: 0 14px 32px rgba(15, 23, 42, 0.16);
-        max-height: 260px;
+        border-radius: 11px;
+        box-shadow: 0 18px 40px rgba(15, 23, 42, 0.2);
+        max-height: 280px;
         overflow-y: auto;
-        z-index: 1200;
-        padding: 0.25rem 0;
+        -webkit-overflow-scrolling: touch;
+        z-index: 99999;
+        padding: 0.3rem 0;
+        box-sizing: border-box;
       }
       .jps-cb-item {
-        padding: 0.58rem 0.85rem;
+        padding: 0.62rem 0.85rem;
         border-bottom: 1px solid #f1f5f9;
         cursor: pointer;
         display: flex;
@@ -174,6 +173,10 @@
     const iconCls = config.iconClass || 'fa-solid fa-magnifying-glass';
     const hiddenIdAttr = config.hiddenInputId ? `id="${esc(config.hiddenInputId)}"` : '';
 
+    // Remove dropdown portal antigo se o combobox for recriado
+    const oldPortal = document.querySelector(`.jps-cb-dropdown[data-cb-owner="${config.containerId}"]`);
+    if (oldPortal) oldPortal.remove();
+
     container.classList.add('jps-cb-wrap');
     container.innerHTML = `
       <input type="hidden" ${hiddenIdAttr} name="${esc(config.inputName || '')}" value="">
@@ -190,17 +193,58 @@
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
-      <div class="jps-cb-dropdown"></div>
     `;
 
     const hiddenInput = container.querySelector('input[type="hidden"]');
     const textInput = container.querySelector('.jps-cb-input');
     const clearBtn = container.querySelector('.jps-cb-clear');
-    const dropdown = container.querySelector('.jps-cb-dropdown');
+
+    // Portal anexado ao body (position: fixed) para NUNCA ser cortado por cards/modais com overflow:hidden
+    const dropdown = document.createElement('div');
+    dropdown.className = 'jps-cb-dropdown';
+    dropdown.setAttribute('data-cb-owner', config.containerId);
+    document.body.appendChild(dropdown);
 
     let filtrados = [];
     let focadoIdx = -1;
     let selecionado = null;
+
+    function posicionarDropdown() {
+      const rect = textInput.getBoundingClientRect();
+      const vw = window.innerWidth || document.documentElement.clientWidth;
+      const vh = window.innerHeight || document.documentElement.clientHeight;
+
+      if (rect.width === 0 || rect.bottom < 0 || rect.top > vh) {
+        fecharDropdown();
+        return;
+      }
+
+      const larguraMinima = vw <= 520 ? rect.width : Math.max(rect.width, 320);
+      const width = Math.min(larguraMinima, vw - 20);
+      let left = rect.left;
+      if (left + width > vw - 10) {
+        left = Math.max(10, vw - width - 10);
+      }
+
+      const espacoAbaixo = vh - rect.bottom - 12;
+      const espacoAcima = rect.top - 12;
+      const abrirAcima = espacoAbaixo < 180 && espacoAcima > espacoAbaixo;
+
+      dropdown.style.width = `${Math.round(width)}px`;
+      dropdown.style.left = `${Math.round(left)}px`;
+
+      if (abrirAcima) {
+        const maxH = Math.min(280, Math.max(120, espacoAcima));
+        dropdown.style.maxHeight = `${Math.round(maxH)}px`;
+        dropdown.style.top = 'auto';
+        dropdown.style.bottom = `${Math.round(vh - rect.top + 4)}px`;
+      } else {
+        const maxH = Math.min(280, Math.max(120, espacoAbaixo));
+        dropdown.style.maxHeight = `${Math.round(maxH)}px`;
+        dropdown.style.bottom = 'auto';
+        dropdown.style.top = `${Math.round(rect.bottom + 4)}px`;
+      }
+    }
 
     function atualizarBotaoLimpar() {
       clearBtn.style.display = (textInput.value || hiddenInput.value) ? 'flex' : 'none';
@@ -241,6 +285,7 @@
       if (filtrados.length === 0) {
         dropdown.innerHTML = `<div class="jps-cb-empty">${esc(config.emptyText || 'Nenhum resultado encontrado.')}</div>`;
         dropdown.style.display = 'block';
+        posicionarDropdown();
         return;
       }
 
@@ -255,14 +300,17 @@
       `).join('');
 
       dropdown.querySelectorAll('.jps-cb-item').forEach(el => {
-        el.addEventListener('mousedown', (e) => {
+        const selecionar = (e) => {
           e.preventDefault();
           const idx = parseInt(el.getAttribute('data-idx'), 10);
           if (filtrados[idx]) aplicarSelecao(filtrados[idx], true);
-        });
+        };
+        el.addEventListener('mousedown', selecionar);
+        el.addEventListener('click', selecionar);
       });
 
       dropdown.style.display = 'block';
+      posicionarDropdown();
     }
 
     function atualizarFocoVisual() {
@@ -323,10 +371,17 @@
     });
 
     document.addEventListener('click', (e) => {
-      if (!container.contains(e.target)) {
+      if (!container.contains(e.target) && !dropdown.contains(e.target)) {
         fecharDropdown();
       }
     });
+
+    const reposicionarSeAberto = (e) => {
+      if (e && e.target === dropdown) return;
+      if (dropdown.style.display === 'block') posicionarDropdown();
+    };
+    window.addEventListener('resize', reposicionarSeAberto);
+    window.addEventListener('scroll', reposicionarSeAberto, true);
 
     // Validação automática ao submeter o formulário se required = true
     const form = container.closest('form');

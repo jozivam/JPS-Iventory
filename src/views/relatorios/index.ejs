@@ -73,9 +73,68 @@
     margin-bottom: 1.25rem;
   }
 
+  .rel-filters-card {
+    padding: 1.15rem 1.25rem;
+    margin-bottom: 1.25rem;
+    overflow: visible !important;
+  }
+
+  .rel-filters-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+    align-items: end;
+  }
+
+  .rel-filter-wide {
+    grid-column: span 2;
+  }
+
+  .rel-filter-actions {
+    display: flex;
+    gap: 0.45rem;
+    align-items: center;
+  }
+
+  .rel-filter-actions .btn-primary {
+    height: 38px;
+    flex: 1;
+    white-space: nowrap;
+    justify-content: center;
+  }
+
+  .rel-filter-actions .btn-outline {
+    height: 38px;
+    width: 38px;
+    padding: 0;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 1120px) {
+    .rel-filters-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .rel-filter-wide {
+      grid-column: span 2;
+    }
+  }
+
   @media (max-width: 768px) {
     .rel-dual-grid {
       grid-template-columns: 1fr;
+    }
+    .rel-filters-card {
+      padding: 0.95rem;
+    }
+  }
+
+  @media (max-width: 580px) {
+    .rel-filters-grid {
+      grid-template-columns: 1fr;
+    }
+    .rel-filter-wide {
+      grid-column: span 1;
     }
   }
 </style>
@@ -151,7 +210,7 @@
 </div>
 
 <!-- Painel de Filtros Avançados -->
-<div class="table-card" style="padding: 1.15rem 1.25rem; margin-bottom: 1.25rem;">
+<div class="table-card rel-filters-card">
   <form id="form-filtros-relatorio" action="/relatorios" method="GET" style="display: flex; flex-direction: column; gap: 0.9rem; margin: 0;">
     <input type="hidden" name="tipo_relatorio" value="<%= tipoRelatorio %>">
     <input type="hidden" name="periodo" id="rel-input-periodo" value="<%= filtros.periodo %>">
@@ -177,7 +236,7 @@
     </div>
 
     <!-- Linha 2: Datas e Filtros Contextuais -->
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 0.65rem; align-items: end;">
+    <div class="rel-filters-grid">
       <div>
         <label class="form-label" style="font-size: 0.75rem; margin-bottom: 0.25rem;">Data Inicial</label>
         <input type="date" name="data_inicio" id="rel-data-inicio" class="form-control" style="height: 38px;" value="<%= filtros.data_inicio %>" onchange="limparAtalhoPeriodoRel()">
@@ -284,21 +343,16 @@
         </div>
       <% } %>
 
-      <div>
+      <div class="rel-filter-wide">
         <label class="form-label" style="font-size: 0.75rem; margin-bottom: 0.25rem;">Item / Produto</label>
         <div id="cb-rel-prod-wrapper"></div>
       </div>
 
-      <div>
-        <label class="form-label" style="font-size: 0.75rem; margin-bottom: 0.25rem;">Busca Livre</label>
-        <input type="text" name="busca" class="form-control" style="height: 38px;" placeholder="O.S., doc., motivo ou texto..." value="<%= filtros.busca %>">
-      </div>
-
-      <div style="display: flex; gap: 0.4rem;">
-        <button type="submit" class="btn btn-primary" style="height: 38px; flex: 1;">
+      <div class="rel-filter-actions">
+        <button type="submit" class="btn btn-primary">
           <i class="fa-solid fa-magnifying-glass-chart"></i> Gerar Relatório
         </button>
-        <a href="/relatorios?tipo_relatorio=<%= tipoRelatorio %>" class="btn btn-outline" style="height: 38px;" title="Limpar filtros">
+        <a href="/relatorios?tipo_relatorio=<%= tipoRelatorio %>" class="btn btn-outline" title="Limpar filtros">
           <i class="fa-solid fa-rotate-left"></i>
         </a>
       </div>
