@@ -345,6 +345,10 @@ async function montarDadosRelatorio(query = {}, usuario = null, escopo = {}) {
     };
   });
 
+  // Helper para busca insensível a acentos e maiúsculas
+  const normBusca = (str) => String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const buscaNorm = filtros.busca ? normBusca(filtros.busca) : '';
+
   // Filtra movimentações pelo período + filtros dimensionais
   const movsFiltradas = movsEnriquecidas.filter(m => {
     // Em "emprestimos" com status PENDENTE e período padrão, se usuário não restringiu explicitamente a datas ou escolheu "todos", ainda respeita data se preenchida
@@ -360,14 +364,13 @@ async function montarDadosRelatorio(query = {}, usuario = null, escopo = {}) {
       if (!bateId && !bateNome) return false;
     }
     if (filtros.departamento && m.colaborador_departamento !== filtros.departamento) return false;
-    if (filtros.busca) {
-      const q = filtros.busca.toLowerCase();
-      const texto = [
+    if (buscaNorm) {
+      const texto = normBusca([
         `MOV-${String(m.id).padStart(4, '0')}`,
-        m.produto_nome, m.produto_sku, m.produto_categoria,
+        m.produto_nome, m.produto_sku, m.produto_categoria, m.produto_tag, m.produto_patrimonio,
         m.colaborador_nome_exibicao, m.responsavel, m.documento_ref, m.motivo
-      ].join(' ').toLowerCase();
-      if (!texto.includes(q)) return false;
+      ].join(' '));
+      if (!texto.includes(buscaNorm)) return false;
     }
     return true;
   });
@@ -463,10 +466,9 @@ async function montarDadosRelatorio(query = {}, usuario = null, escopo = {}) {
       if (filtros.somente_com_estoque === '1' && Number(p.quantidade || 0) <= 0) return false;
       if (filtros.condicao && (p.condicao || 'NOVO').toUpperCase() !== filtros.condicao.toUpperCase()) return false;
       if (filtros.produto_id && String(p.id) !== String(filtros.produto_id)) return false;
-      if (filtros.busca) {
-        const q = filtros.busca.toLowerCase();
-        const texto = [p.sku, p.nome, p.categoria, p.marca, p.localizacao, p.tag, p.patrimonio, p.ca].join(' ').toLowerCase();
-        if (!texto.includes(q)) return false;
+      if (buscaNorm) {
+        const texto = normBusca([p.sku, p.nome, p.categoria, p.marca, p.localizacao, p.tag, p.patrimonio, p.ca].join(' '));
+        if (!texto.includes(buscaNorm)) return false;
       }
       return true;
     })
@@ -544,26 +546,47 @@ async function montarDadosRelatorio(query = {}, usuario = null, escopo = {}) {
       if (!bateId && !bateNome) return false;
     }
     if (filtros.departamento && m.colaborador_departamento !== filtros.departamento) return false;
-    if (filtros.busca) {
-      const q = filtros.busca.toLowerCase();
-      const texto = [m.produto_nome, m.produto_sku, m.produto_tag, m.produto_patrimonio, m.colaborador_nome_exibicao, m.responsavel, m.documento_ref].join(' ').toLowerCase();
-      if (!texto.includes(q)) return false;
+    if (buscaNorm) {
+      const texto = normBusca([m.produto_nome, m.produto_sku, m.produto_tag, m.produto_patrimonio, m.colaborador_nome_exibicao, m.responsavel, m.documento_ref, m.motivo].join(' '));
+      if (!texto.includes(buscaNorm)) return false;
     }
     return true;
   });
 
-  // Todos os empréstimos pendentes globais (para o indicador de pendências reais de cada colaborador)
+  // Empréstimos / cautelas em aberto respeitando os filtros ativos do relatório (item, busca, categoria, colaborador, setor, tipo)
   const pendenciasPorColabKey = new Map();
   let totalEmprestimosPendentesGlobalQtd = 0;
   let totalEmprestimosPendentesGlobalCount = 0;
   for (const m of movsEnriquecidas) {
-    if (m.tipo === 'EMPRESTIMO' && (m.status_emprestimo === 'PENDENTE' || (!m.status_emprestimo && !m.data_devolucao))) {
-      const q = Number(m.quantidade || 0);
-      totalEmprestimosPendentesGlobalQtd += q;
-      totalEmprestimosPendentesGlobalCount++;
-      const key = m.colaborador_resolvido_id ? `id:${m.colaborador_resolvido_id}` : `nome:${m.colaborador_nome_exibicao.toLowerCase()}`;
-      pendenciasPorColabKey.set(key, (pendenciasPorColabKey.get(key) || 0) + q);
+    if (m.tipo !== 'EMPRESTIMO') continue;
+    const isPendente = m.status_emprestimo === 'PENDENTE' || (!m.status_emprestimo && !m.data_devolucao);
+    if (!isPendente) continue;
+
+    // Respeita todos os filtros dimensionais aplicados no relatório
+    if (filtros.tipo_mov && filtros.tipo_mov !== 'EMPRESTIMO') continue;
+    if (filtros.categoria && (m.produto_categoria || 'Outros') !== filtros.categoria) continue;
+    if (filtros.produto_id && String(m.produto_id) !== String(filtros.produto_id)) continue;
+    if (filtros.colaborador_id) {
+      const alvo = colabById.get(String(filtros.colaborador_id));
+      const bateId = m.colaborador_resolvido_id && String(m.colaborador_resolvido_id) === String(filtros.colaborador_id);
+      const bateNome = alvo && m.colaborador && m.colaborador.trim().toLowerCase() === alvo.nome.trim().toLowerCase();
+      if (!bateId && !bateNome) continue;
     }
+    if (filtros.departamento && m.colaborador_departamento !== filtros.departamento) continue;
+    if (buscaNorm) {
+      const texto = normBusca([
+        `MOV-${String(m.id).padStart(4, '0')}`,
+        m.produto_nome, m.produto_sku, m.produto_categoria, m.produto_tag, m.produto_patrimonio,
+        m.colaborador_nome_exibicao, m.responsavel, m.documento_ref, m.motivo
+      ].join(' '));
+      if (!texto.includes(buscaNorm)) continue;
+    }
+
+    const q = Number(m.quantidade || 0);
+    totalEmprestimosPendentesGlobalQtd += q;
+    totalEmprestimosPendentesGlobalCount++;
+    const key = m.colaborador_resolvido_id ? `id:${m.colaborador_resolvido_id}` : `nome:${m.colaborador_nome_exibicao.toLowerCase()}`;
+    pendenciasPorColabKey.set(key, (pendenciasPorColabKey.get(key) || 0) + q);
   }
 
   // Resumo por Colaborador no período filtrado

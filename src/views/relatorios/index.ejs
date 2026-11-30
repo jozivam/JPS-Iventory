@@ -285,8 +285,13 @@
       <% } %>
 
       <div>
+        <label class="form-label" style="font-size: 0.75rem; margin-bottom: 0.25rem;">Item / Produto</label>
+        <div id="cb-rel-prod-wrapper"></div>
+      </div>
+
+      <div>
         <label class="form-label" style="font-size: 0.75rem; margin-bottom: 0.25rem;">Busca Livre</label>
-        <input type="text" name="busca" class="form-control" style="height: 38px;" placeholder="SKU, item, O.S., motivo..." value="<%= filtros.busca %>">
+        <input type="text" name="busca" class="form-control" style="height: 38px;" placeholder="O.S., doc., motivo ou texto..." value="<%= filtros.busca %>">
       </div>
 
       <div style="display: flex; gap: 0.4rem;">
@@ -821,6 +826,41 @@
           label: c.nome,
           sublabel: [c.matricula, c.cargo, c.departamento].filter(Boolean).join(' • '),
           searchText: `${c.nome || ''} ${c.matricula || ''} ${c.cargo || ''} ${c.departamento || ''}`
+        }))
+      });
+    }
+
+    const prodsRel = <%- JSON.stringify((opcoesFiltro && opcoesFiltro.produtos) ? opcoesFiltro.produtos.map(p => ({
+      id: p.id,
+      sku: p.sku || '',
+      nome: p.nome || '',
+      categoria: p.categoria || 'Outros',
+      marca: p.marca || '',
+      tag: p.tag || '',
+      patrimonio: p.patrimonio || '',
+      quantidade: Number(p.quantidade || 0),
+      unidade: p.unidade_medida || 'UN'
+    })) : []) %>;
+    const prodInicialRel = <%- JSON.stringify(filtros.produto_id ? String(filtros.produto_id) : '') %>;
+    if (window.JpsSmartCombobox && document.getElementById('cb-rel-prod-wrapper')) {
+      window.cbRelatorioProd = window.JpsSmartCombobox.create({
+        containerId: 'cb-rel-prod-wrapper',
+        inputName: 'produto_id',
+        placeholder: 'Todos os Itens (digite nome, SKU, TAG)...',
+        iconClass: 'fa-solid fa-box',
+        height: '38px',
+        required: false,
+        initialValue: prodInicialRel,
+        emptyText: 'Nenhum item encontrado.',
+        items: prodsRel.map(p => ({
+          value: String(p.id),
+          label: p.nome,
+          sublabel: [p.sku, p.categoria, p.marca, p.tag ? ('TAG: ' + p.tag) : '', p.patrimonio ? ('PAT: ' + p.patrimonio) : ''].filter(Boolean).join(' • '),
+          badge: `${p.quantidade} ${p.unidade}`,
+          badgeStyle: p.quantidade <= 0
+            ? 'background:#FEF2F2;color:#B91C1C;border-color:#FECACA;'
+            : 'background:#F0FDFA;color:#0F766E;border-color:#99F6E4;',
+          searchText: `${p.nome} ${p.sku} ${p.categoria} ${p.marca} ${p.tag} ${p.patrimonio}`
         }))
       });
     }
