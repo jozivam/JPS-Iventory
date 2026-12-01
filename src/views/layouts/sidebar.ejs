@@ -35,6 +35,11 @@
       <% } %>
     </a>
 
+    <a href="/compras" class="nav-link <%= (typeof currentPage !== 'undefined' && currentPage === 'compras') ? 'active' : '' %>" id="nav-compras">
+      <i class="fa-solid fa-cart-shopping"></i>
+      <span>Requisições de Compra</span>
+    </a>
+
     <a href="/produtos" class="nav-link <%= (typeof currentPage !== 'undefined' && currentPage === 'produtos') ? 'active' : '' %>" id="nav-produtos">
       <i class="fa-solid fa-boxes-stacked"></i>
       <span>Inventário (Itens)</span>

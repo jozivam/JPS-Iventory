@@ -1,0 +1,1028 @@
+<%- include('../layouts/header') %>
+
+<style>
+  .compras-filters-grid {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr 1fr auto;
+    gap: 0.7rem;
+    align-items: end;
+  }
+
+  .compra-form-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .compra-add-item-bar {
+    background: #F8FAFC;
+    border: 1.5px solid var(--border-color);
+    border-radius: 10px;
+    padding: 0.85rem;
+    margin-bottom: 0.85rem;
+  }
+
+  .compra-add-manual-grid {
+    display: grid;
+    grid-template-columns: 115px 1fr 78px 92px 92px auto;
+    gap: 0.5rem;
+    align-items: end;
+    margin-top: 0.65rem;
+  }
+
+  .compra-itens-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.82rem;
+  }
+
+  .compra-itens-table th {
+    background: #F1F5F9;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    padding: 0.55rem 0.5rem;
+    text-align: left;
+    border-bottom: 1.5px solid var(--border-color);
+  }
+
+  .compra-itens-table td {
+    padding: 0.45rem 0.4rem;
+    border-bottom: 1px solid var(--border-light);
+    vertical-align: middle;
+  }
+
+  .compra-itens-table input.inline-edit {
+    width: 100%;
+    height: 32px;
+    padding: 0 0.45rem;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    font-size: 0.8rem;
+    background: #ffffff;
+    color: var(--text-main);
+  }
+
+  .compra-itens-table input.inline-edit:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.14);
+  }
+
+  .compra-preview-chip {
+    display: inline-block;
+    font-size: 0.72rem;
+    background: #F8FAFC;
+    border: 1px solid var(--border-color);
+    color: var(--text-body);
+    padding: 1px 6px;
+    border-radius: 5px;
+    margin: 2px 3px 0 0;
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+
+  @media (max-width: 960px) {
+    .compras-filters-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+    .compra-form-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .compra-add-manual-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .compras-filters-grid,
+    .compra-form-grid,
+    .compra-add-manual-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<% if (sucesso) { %>
+  <div class="alert alert-success">
+    <div><i class="fa-solid fa-circle-check"></i> <%= sucesso %></div>
+    <button type="button" class="alert-close"><i class="fa-solid fa-xmark"></i></button>
+  </div>
+<% } %>
+
+<% if (erro) { %>
+  <div class="alert alert-danger">
+    <div><i class="fa-solid fa-circle-exclamation"></i> <%= erro %></div>
+    <button type="button" class="alert-close"><i class="fa-solid fa-xmark"></i></button>
+  </div>
+<% } %>
+
+<% if (tabelaAusente) { %>
+  <div class="table-card" style="background: #FFFBEB; border: 1.5px solid #F59E0B; padding: 1.15rem 1.35rem; margin-bottom: 1.25rem;">
+    <div style="display: flex; align-items: flex-start; gap: 0.85rem;">
+      <i class="fa-solid fa-database" style="font-size: 1.4rem; color: #D97706; margin-top: 2px;"></i>
+      <div>
+        <h3 style="margin: 0 0 0.3rem 0; font-size: 0.98rem; color: #92400E;">Ativação única no Supabase necessária</h3>
+        <p style="margin: 0; font-size: 0.84rem; color: #78350F; line-height: 1.5;">
+          As tabelas de <strong>Requisições de Compra</strong> ainda não foram criadas no Supabase. Execute o script SQL
+          <code style="background: #FEF3C7; padding: 2px 6px; border-radius: 4px; font-weight: 700;">config/supabase/requisicoes_compra.sql</code>
+          no <strong>SQL Editor</strong> do Supabase e recarregue esta página.
+        </p>
+      </div>
+    </div>
+  </div>
+<% } %>
+
+<!-- Cabeçalho -->
+<div class="page-header-flex">
+  <div class="page-title-wrap">
+    <h2>Requisições de Compra</h2>
+    <p>Registre solicitações de compra de materiais, gere o <strong>Formulário Oficial em PDF</strong> para envio por e-mail e acompanhe a aprovação até a entrega.</p>
+  </div>
+
+  <div class="page-actions-group">
+    <% if (usuarioLogado && ['ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'].includes(usuarioLogado.nivel_acesso)) { %>
+      <button type="button" class="btn btn-primary" onclick="abrirModalNovaCompra()">
+        <i class="fa-solid fa-cart-plus"></i> Nova Requisição de Compra
+      </button>
+    <% } %>
+  </div>
+</div>
+
+<!-- KPIs -->
+<div class="balcao-kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); margin-bottom: 1.25rem;">
+  <div class="table-card" style="padding: 1rem 1.15rem; border-left: 4px solid var(--primary);">
+    <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted);">Total de Requisições</div>
+    <div style="font-size: 1.45rem; font-weight: 800; color: var(--text-main); margin-top: 2px;"><%= kpis.total %></div>
+    <div style="font-size: 0.74rem; color: var(--text-dim);"><%= kpis.totalItens %> item(ns) requisitado(s)</div>
+  </div>
+
+  <div class="table-card" style="padding: 1rem 1.15rem; border-left: 4px solid #6366F1;">
+    <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted);">Aguardando / Enviadas</div>
+    <div style="font-size: 1.45rem; font-weight: 800; color: #4338CA; margin-top: 2px;"><%= kpis.aguardando %></div>
+    <div style="font-size: 0.74rem; color: var(--text-dim);">Rascunhos e enviadas p/ compra</div>
+  </div>
+
+  <div class="table-card" style="padding: 1rem 1.15rem; border-left: 4px solid #F59E0B;">
+    <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted);">Aprovadas / Em Compra</div>
+    <div style="font-size: 1.45rem; font-weight: 800; color: #B45309; margin-top: 2px;"><%= kpis.emAndamento %></div>
+    <div style="font-size: 0.74rem; color: var(--text-dim);">Aprovadas, pedido emitido ou parcial</div>
+  </div>
+
+  <div class="table-card" style="padding: 1rem 1.15rem; border-left: 4px solid #10B981;">
+    <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted);">Recebidas</div>
+    <div style="font-size: 1.45rem; font-weight: 800; color: #047857; margin-top: 2px;"><%= kpis.recebidas %></div>
+    <div style="font-size: 0.74rem; color: var(--text-dim);">Materiais entregues no canteiro</div>
+  </div>
+</div>
+
+<!-- Barra de Filtros -->
+<div class="table-card" style="padding: 1rem 1.15rem; margin-bottom: 1.25rem;">
+  <form action="/compras" method="GET" class="compras-filters-grid" style="margin: 0;">
+    <div>
+      <label class="form-label" style="font-size: 0.74rem; margin-bottom: 0.25rem;">Pesquisar Requisição ou Material</label>
+      <input
+        type="text"
+        name="busca"
+        class="form-control"
+        style="height: 38px;"
+        placeholder="Nº REQ, CC, pedido ERP, solicitante ou item..."
+        value="<%= filtros.busca %>"
+      >
+    </div>
+
+    <div>
+      <label class="form-label" style="font-size: 0.74rem; margin-bottom: 0.25rem;">Status</label>
+      <select name="status" class="form-control" style="height: 38px;">
+        <option value="TODOS" <%= filtros.status === 'TODOS' ? 'selected' : '' %>>Todos os Status</option>
+        <% Object.entries(statusMeta).forEach(([k, info]) => { %>
+          <option value="<%= k %>" <%= filtros.status === k ? 'selected' : '' %>><%= info.label %></option>
+        <% }) %>
+      </select>
+    </div>
+
+    <div>
+      <label class="form-label" style="font-size: 0.74rem; margin-bottom: 0.25rem;">Prioridade</label>
+      <select name="prioridade" class="form-control" style="height: 38px;">
+        <option value="TODAS" <%= filtros.prioridade === 'TODAS' ? 'selected' : '' %>>Todas as Prioridades</option>
+        <% Object.entries(prioridadeMeta).forEach(([k, info]) => { %>
+          <option value="<%= k %>" <%= filtros.prioridade === k ? 'selected' : '' %>><%= info.label %></option>
+        <% }) %>
+      </select>
+    </div>
+
+    <div style="display: flex; gap: 0.4rem;">
+      <button type="submit" class="btn btn-primary" style="height: 38px; white-space: nowrap;">
+        <i class="fa-solid fa-filter"></i> Filtrar
+      </button>
+      <a href="/compras" class="btn btn-outline" style="height: 38px; width: 38px; padding: 0; justify-content: center;" title="Limpar filtros">
+        <i class="fa-solid fa-rotate-left"></i>
+      </a>
+    </div>
+  </form>
+</div>
+
+<!-- Listagem de Requisições de Compra -->
+<div class="table-card" style="padding: 0; overflow: hidden;">
+  <div style="padding: 0.95rem 1.25rem; border-bottom: 1px solid var(--border-light); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+    <h3 style="margin: 0; font-size: 0.98rem; font-weight: 800; color: var(--text-main);">
+      Solicitações Registradas (<%= requisicoes.length %>)
+    </h3>
+    <span style="font-size: 0.78rem; color: var(--text-muted);">Clique no ícone <strong>PDF</strong> para gerar o Formulário de Requisição de Materiais pronto para e-mail.</span>
+  </div>
+
+  <!-- Tabela Desktop -->
+  <div class="table-responsive desktop-only">
+    <table class="clean-table">
+      <thead>
+        <tr>
+          <th>Nº Requisição / Data</th>
+          <th>Centro de Custo / Obra</th>
+          <th>Solicitante / Setor</th>
+          <th>Itens Requisitados</th>
+          <th style="text-align: center;">Prioridade</th>
+          <th style="text-align: center;">Status</th>
+          <th style="text-align: right;">Ações</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (requisicoes.length > 0) { %>
+          <% requisicoes.forEach(r => {
+            const st = statusMeta[r.status] || statusMeta.ENVIADA;
+            const pr = prioridadeMeta[r.prioridade] || prioridadeMeta.NORMAL;
+          %>
+            <tr>
+              <td>
+                <div style="font-family: var(--font-mono); font-weight: 800; font-size: 0.88rem; color: var(--primary-hover);">
+                  <%= r.numero %>
+                </div>
+                <div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 2px;">
+                  <i class="fa-regular fa-calendar"></i> <%= formatarDataBR(r.data_solicitacao) %>
+                </div>
+                <% if (r.numero_pedido_erp) { %>
+                  <div style="font-family: var(--font-mono); font-size: 0.7rem; color: #0F766E; background: #F0FDFA; border: 1px solid #99F6E4; padding: 1px 5px; border-radius: 4px; display: inline-block; margin-top: 3px;">
+                    ERP: <%= r.numero_pedido_erp %>
+                  </div>
+                <% } %>
+              </td>
+
+              <td>
+                <div style="font-weight: 700; font-size: 0.85rem; color: var(--text-main);">
+                  <%= r.centro_custo || '-' %>
+                </div>
+                <% if (r.obra_nome) { %>
+                  <div style="font-size: 0.73rem; color: #0F766E; margin-top: 2px;">
+                    <i class="fa-solid fa-helmet-safety"></i> <%= r.obra_nome %>
+                  </div>
+                <% } %>
+              </td>
+
+              <td>
+                <div style="font-weight: 600; font-size: 0.84rem; color: var(--text-main);"><%= r.solicitante %></div>
+                <div style="font-size: 0.73rem; color: var(--text-muted);"><%= r.setor || 'Campo / Obra' %></div>
+              </td>
+
+              <td style="max-width: 310px;">
+                <div style="font-weight: 700; font-size: 0.82rem; color: var(--text-main);">
+                  <%= r.total_itens %> item(ns) • <%= r.total_unidades %> un.
+                </div>
+                <div>
+                  <% (r.itens || []).slice(0, 2).forEach(it => { %>
+                    <span class="compra-preview-chip" title="<%= it.codigo_item ? it.codigo_item + ' - ' : '' %><%= it.descricao %> (<%= it.quantidade_solicitada %> <%= it.unidade %>)">
+                      <%= it.quantidade_solicitada %>× <%= it.descricao %>
+                    </span>
+                  <% }) %>
+                  <% if ((r.itens || []).length > 2) { %>
+                    <span style="font-size: 0.72rem; color: var(--primary); font-weight: 700;">+<%= r.itens.length - 2 %> mais</span>
+                  <% } %>
+                </div>
+              </td>
+
+              <td style="text-align: center;">
+                <span class="badge" style="background: <%= pr.bg %>; color: <%= pr.color %>; border: 1px solid <%= pr.border %>; font-weight: 700; font-size: 0.72rem;">
+                  <%= pr.label %>
+                </span>
+              </td>
+
+              <td style="text-align: center;">
+                <span class="badge" style="background: <%= st.bg %>; color: <%= st.color %>; border: 1px solid <%= st.border %>; font-weight: 700; font-size: 0.72rem; white-space: nowrap;">
+                  <i class="fa-solid <%= st.icon %>"></i> <%= st.label %>
+                </span>
+              </td>
+
+              <td style="text-align: right; white-space: nowrap;">
+                <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalDetalhesCompra(<%= r.id %>)" title="Ver detalhes e atualizar status" style="padding: 0.32rem 0.55rem;">
+                  <i class="fa-solid fa-eye"></i>
+                </button>
+                <a href="/compras/<%= r.id %>/pdf?auto_print=1" target="_blank" class="btn btn-sm" title="Gerar PDF A4 para e-mail" style="background: #FEE2E2; color: #B91C1C; border: 1px solid #FECACA; padding: 0.32rem 0.55rem; font-weight: 700;">
+                  <i class="fa-solid fa-file-pdf"></i> PDF
+                </a>
+                <a href="/compras/<%= r.id %>/excel" class="btn btn-sm" title="Exportar Excel (.xlsx)" style="background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; padding: 0.32rem 0.5rem;">
+                  <i class="fa-solid fa-file-excel"></i>
+                </a>
+                <button type="button" class="btn btn-outline btn-sm" onclick="copiarResumoEmailCompra(<%= r.id %>)" title="Copiar texto pronto para colar no e-mail" style="padding: 0.32rem 0.5rem;">
+                  <i class="fa-regular fa-envelope"></i>
+                </button>
+                <% if (usuarioLogado && ['ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'].includes(usuarioLogado.nivel_acesso)) { %>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalEditarCompra(<%= r.id %>)" title="Editar requisição e itens" style="padding: 0.32rem 0.5rem;">
+                    <i class="fa-solid fa-pen"></i>
+                  </button>
+                <% } %>
+                <% if (usuarioLogado && usuarioLogado.nivel_acesso === 'ADMIN') { %>
+                  <form action="/compras/<%= r.id %>/excluir" method="POST" style="display: inline;" onsubmit="return confirm('Deseja realmente excluir a requisição <%= r.numero %>?');">
+                    <button type="submit" class="btn btn-outline btn-sm" title="Excluir requisição" style="color: var(--danger); border-color: #FECACA; padding: 0.32rem 0.5rem;">
+                      <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                  </form>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        <% } else { %>
+          <tr>
+            <td colspan="7" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted);">
+              <i class="fa-solid fa-cart-flatbed" style="font-size: 2.2rem; color: var(--border-color); display: block; margin-bottom: 0.65rem;"></i>
+              <div style="font-weight: 700; color: var(--text-main); margin-bottom: 0.25rem;">Nenhuma requisição de compra encontrada</div>
+              <div style="font-size: 0.82rem;">Clique em <strong>Nova Requisição de Compra</strong> para registrar um pedido e gerar o PDF oficial para envio por e-mail.</div>
+            </td>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Cards Mobile -->
+  <div class="mobile-only" style="flex-direction: column; gap: 0.7rem; padding: 0.85rem;">
+    <% if (requisicoes.length > 0) { %>
+      <% requisicoes.forEach(r => {
+        const st = statusMeta[r.status] || statusMeta.ENVIADA;
+        const pr = prioridadeMeta[r.prioridade] || prioridadeMeta.NORMAL;
+      %>
+        <div class="inventory-mobile-card" style="padding: 0.9rem;">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.45rem;">
+            <div>
+              <div style="font-family: var(--font-mono); font-weight: 800; color: var(--primary-hover); font-size: 0.92rem;"><%= r.numero %></div>
+              <div style="font-size: 0.75rem; color: var(--text-muted);"><%= formatarDataBR(r.data_solicitacao) %> • <%= r.centro_custo || r.obra_nome || 'Sem CC' %></div>
+            </div>
+            <span class="badge" style="background: <%= st.bg %>; color: <%= st.color %>; border: 1px solid <%= st.border %>; font-size: 0.7rem; font-weight: 700;">
+              <%= st.label %>
+            </span>
+          </div>
+
+          <div style="font-size: 0.8rem; color: var(--text-body); margin-bottom: 0.5rem;">
+            <strong><%= r.total_itens %> item(ns)</strong> (<%= r.total_unidades %> un.) •
+            <span style="color: <%= pr.color %>; font-weight: 700;">Prioridade <%= pr.label %></span>
+            <% if (r.numero_pedido_erp) { %>
+              <br><span style="font-family: var(--font-mono); font-size: 0.74rem; color: #0F766E;">ERP: <%= r.numero_pedido_erp %></span>
+            <% } %>
+          </div>
+
+          <div style="display: flex; flex-wrap: wrap; gap: 0.4rem;">
+            <button type="button" class="btn btn-outline btn-sm" style="flex: 1;" onclick="abrirModalDetalhesCompra(<%= r.id %>)">
+              <i class="fa-solid fa-eye"></i> Detalhes
+            </button>
+            <a href="/compras/<%= r.id %>/pdf?auto_print=1" target="_blank" class="btn btn-sm" style="flex: 1; background: #FEE2E2; color: #B91C1C; border: 1px solid #FECACA; font-weight: 700; justify-content: center;">
+              <i class="fa-solid fa-file-pdf"></i> PDF
+            </a>
+            <button type="button" class="btn btn-outline btn-sm" onclick="copiarResumoEmailCompra(<%= r.id %>)" title="Copiar p/ E-mail">
+              <i class="fa-regular fa-envelope"></i>
+            </button>
+            <% if (usuarioLogado && ['ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'].includes(usuarioLogado.nivel_acesso)) { %>
+              <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalEditarCompra(<%= r.id %>)" title="Editar">
+                <i class="fa-solid fa-pen"></i>
+              </button>
+            <% } %>
+          </div>
+        </div>
+      <% }) %>
+    <% } else { %>
+      <div style="text-align: center; padding: 2rem 1rem; color: var(--text-muted); font-size: 0.85rem;">
+        Nenhuma requisição de compra registrada ainda.
+      </div>
+    <% } %>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- MODAL 1: NOVA / EDITAR REQUISIÇÃO DE COMPRA                               -->
+<!-- ========================================================================= -->
+<div class="modal-overlay" id="modal-form-compra">
+  <div class="modal-container" style="max-width: 940px; width: 96%;">
+    <div class="modal-header">
+      <h3 id="titulo-modal-compra" style="margin: 0; font-size: 1.08rem; color: var(--text-main); display: flex; align-items: center; gap: 0.5rem;">
+        <i class="fa-solid fa-cart-plus" style="color: var(--primary);"></i> Nova Requisição de Compra
+      </h3>
+      <button type="button" class="btn btn-secondary btn-icon" onclick="window.fecharModal('modal-form-compra')">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <form id="form-requisicao-compra" action="/compras" method="POST" onsubmit="return submeterFormCompra(event)">
+      <input type="hidden" name="itens_json" id="compra-itens-json" value="[]">
+      <input type="hidden" name="abrir_pdf" id="compra-abrir-pdf" value="0">
+
+      <div class="modal-body" style="display: flex; flex-direction: column; gap: 1rem;">
+        <!-- Informações Gerais da Solicitação -->
+        <div>
+          <div style="font-size: 0.78rem; font-weight: 800; text-transform: uppercase; color: var(--primary-hover); letter-spacing: 0.4px; margin-bottom: 0.55rem;">
+            1. Informações Gerais da Solicitação
+          </div>
+          <div class="compra-form-grid">
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Número da Requisição *</label>
+              <input type="text" name="numero" id="compra-numero" class="form-control" required placeholder="REQ-2026-1201">
+            </div>
+
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Data da Solicitação *</label>
+              <input type="date" name="data_solicitacao" id="compra-data" class="form-control" required>
+            </div>
+
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Prioridade *</label>
+              <select name="prioridade" id="compra-prioridade" class="form-control">
+                <option value="BAIXA">Baixa</option>
+                <option value="NORMAL" selected>Normal</option>
+                <option value="ALTA">Alta</option>
+                <option value="URGENTE">Urgente</option>
+              </select>
+            </div>
+
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Solicitante *</label>
+              <input type="text" name="solicitante" id="compra-solicitante" class="form-control" required>
+            </div>
+
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Setor / Departamento</label>
+              <input type="text" name="setor" id="compra-setor" class="form-control" placeholder="Campo / Obra">
+            </div>
+
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Centro de Custo / Obra</label>
+              <input type="text" name="centro_custo" id="compra-cc" class="form-control" placeholder="Ex: CC 34089">
+            </div>
+
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Status</label>
+              <select name="status" id="compra-status" class="form-control">
+                <% Object.entries(statusMeta).forEach(([k, info]) => { %>
+                  <option value="<%= k %>" <%= k === 'ENVIADA' ? 'selected' : '' %>><%= info.label %></option>
+                <% }) %>
+              </select>
+            </div>
+
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Nº Pedido / RM (Sistema Empresa)</label>
+              <input type="text" name="numero_pedido_erp" id="compra-erp" class="form-control" placeholder="Opcional (ex: RM-45890)">
+            </div>
+
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">E-mail de Destino / Compras</label>
+              <input type="text" name="email_destino" id="compra-email" class="form-control" placeholder="Opcional (ex: compras@empresa.com)">
+            </div>
+          </div>
+        </div>
+
+        <!-- Itens Requisitados -->
+        <div>
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.55rem;">
+            <div style="font-size: 0.78rem; font-weight: 800; text-transform: uppercase; color: var(--primary-hover); letter-spacing: 0.4px;">
+              2. Itens Requisitados (<span id="compra-contador-itens">0</span>)
+            </div>
+            <% if (produtosCriticos && produtosCriticos.length > 0) { %>
+              <button type="button" class="btn btn-outline btn-sm" onclick="carregarItensCriticosNaCompra()" style="border-color: #F59E0B; color: #B45309; background: #FFFBEB; font-weight: 700; font-size: 0.75rem;">
+                <i class="fa-solid fa-bolt"></i> Puxar Itens Zerados / Baixos (<%= produtosCriticos.length %>)
+              </button>
+            <% } %>
+          </div>
+
+          <!-- Barra de Adição Rápida -->
+          <div class="compra-add-item-bar">
+            <label class="form-label" style="font-size: 0.75rem; margin-bottom: 0.3rem;">
+              <i class="fa-solid fa-magnifying-glass" style="color: var(--primary);"></i>
+              Pesquisar item do estoque (preenche código, descrição e saldo automaticamente) — ou digite livre abaixo:
+            </label>
+            <div id="cb-compra-produto-wrapper"></div>
+
+            <div class="compra-add-manual-grid">
+              <div>
+                <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Código / Item</label>
+                <input type="text" id="add-item-codigo" class="form-control" style="height: 36px; font-family: var(--font-mono);" placeholder="Ex: 004592">
+              </div>
+              <div>
+                <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Descrição do Produto / Material *</label>
+                <input type="text" id="add-item-descricao" class="form-control" style="height: 36px;" placeholder="Ex: DISCO CARBOFLAP 4.1/2&quot; GRAO:120">
+              </div>
+              <div>
+                <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Unid.</label>
+                <input type="text" id="add-item-unidade" class="form-control" style="height: 36px;" value="UN" placeholder="UN">
+              </div>
+              <div>
+                <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Solicitado *</label>
+                <input type="number" id="add-item-qtd" class="form-control" style="height: 36px;" min="1" step="any" value="1">
+              </div>
+              <div>
+                <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Em Estoque</label>
+                <input type="number" id="add-item-estoque" class="form-control" style="height: 36px;" min="0" step="any" value="0">
+              </div>
+              <button type="button" class="btn btn-primary" style="height: 36px; white-space: nowrap;" onclick="adicionarItemListaCompra()">
+                <i class="fa-solid fa-plus"></i> Adicionar
+              </button>
+            </div>
+            <div style="margin-top: 0.45rem;">
+              <input type="text" id="add-item-justificativa" class="form-control" style="height: 34px; font-size: 0.8rem;" placeholder="Justificativa / Aplicação (opcional — ex: Reposição estoque zerado, Frente elétrica bloco B...)">
+            </div>
+          </div>
+
+          <!-- Tabela Dinâmica de Itens Adicionados -->
+          <div class="table-responsive" style="border: 1px solid var(--border-color); border-radius: 9px;">
+            <table class="compra-itens-table">
+              <thead>
+                <tr>
+                  <th style="width: 105px;">Item / Cód.</th>
+                  <th>Descrição do Produto / Material</th>
+                  <th style="width: 65px;">Un.</th>
+                  <th style="width: 85px;">Solicitado</th>
+                  <th style="width: 85px;">Em Estoque</th>
+                  <th style="width: 190px;">Justificativa / Aplicação</th>
+                  <th style="width: 42px; text-align: center;"></th>
+                </tr>
+              </thead>
+              <tbody id="tbody-itens-compra"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Observações Gerais -->
+        <div class="form-group" style="margin: 0;">
+          <label class="form-label">Observações Gerais / Fornecedor</label>
+          <textarea name="observacoes" id="compra-observacoes" class="form-control" rows="2" placeholder="Prazo desejado, local de entrega, observações para o comprador..."></textarea>
+        </div>
+      </div>
+
+      <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+        <button type="button" class="btn btn-secondary" onclick="window.fecharModal('modal-form-compra')">Cancelar</button>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          <button type="submit" class="btn btn-outline" onclick="document.getElementById('compra-abrir-pdf').value='0'">
+            <i class="fa-solid fa-floppy-disk"></i> Salvar Registro
+          </button>
+          <button type="submit" class="btn btn-primary" style="background: #DC2626; border-color: #DC2626;" onclick="document.getElementById('compra-abrir-pdf').value='1'">
+            <i class="fa-solid fa-file-pdf"></i> Salvar e Gerar PDF
+          </button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- MODAL 2: DETALHES E ACOMPANHAMENTO RÁPIDO                                 -->
+<!-- ========================================================================= -->
+<div class="modal-overlay" id="modal-detalhes-compra">
+  <div class="modal-container" style="max-width: 860px; width: 96%;">
+    <div class="modal-header">
+      <h3 id="det-compra-titulo" style="margin: 0; font-size: 1.05rem; color: var(--text-main); display: flex; align-items: center; gap: 0.5rem;">
+        <i class="fa-solid fa-file-lines" style="color: var(--primary);"></i> Detalhes da Requisição
+      </h3>
+      <button type="button" class="btn btn-secondary btn-icon" onclick="window.fecharModal('modal-detalhes-compra')">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <div class="modal-body" style="display: flex; flex-direction: column; gap: 1rem;">
+      <div id="det-compra-cabecalho" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.6rem; background: #F8FAFC; padding: 0.85rem; border-radius: 10px; border: 1px solid var(--border-color); font-size: 0.82rem;"></div>
+
+      <div>
+        <div style="font-size: 0.78rem; font-weight: 800; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.45rem;">
+          Itens Requisitados
+        </div>
+        <div class="table-responsive" style="border: 1px solid var(--border-color); border-radius: 9px;">
+          <table class="compra-itens-table">
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th>Descrição do Produto / Material</th>
+                <th style="text-align: center;">Solicitado</th>
+                <th style="text-align: center;">Em Estoque</th>
+                <th>Justificativa / Aplicação</th>
+              </tr>
+            </thead>
+            <tbody id="det-compra-itens-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <% if (usuarioLogado && ['ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'].includes(usuarioLogado.nivel_acesso)) { %>
+        <form id="form-status-compra" method="POST" style="background: #EEF2FF; border: 1px solid #C7D2FE; border-radius: 10px; padding: 0.9rem; margin: 0;">
+          <div style="font-size: 0.78rem; font-weight: 800; color: #3730A3; margin-bottom: 0.55rem;">
+            <i class="fa-solid fa-arrows-rotate"></i> Acompanhamento / Atualizar Status da Compra
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.6rem;">
+            <div>
+              <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Status Atual</label>
+              <select name="status" id="det-status-select" class="form-control" style="height: 36px;">
+                <% Object.entries(statusMeta).forEach(([k, info]) => { %>
+                  <option value="<%= k %>"><%= info.label %></option>
+                <% }) %>
+              </select>
+            </div>
+            <div>
+              <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Nº Pedido / RM (ERP)</label>
+              <input type="text" name="numero_pedido_erp" id="det-status-erp" class="form-control" style="height: 36px;" placeholder="Ex: PC-10422">
+            </div>
+            <div>
+              <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Fornecedor</label>
+              <input type="text" name="fornecedor" id="det-status-fornecedor" class="form-control" style="height: 36px;" placeholder="Nome do fornecedor">
+            </div>
+          </div>
+          <div style="margin-top: 0.55rem; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+            <input type="text" name="observacoes" id="det-status-obs" class="form-control" style="height: 36px; flex: 1; min-width: 220px;" placeholder="Observações de acompanhamento...">
+            <button type="submit" class="btn btn-primary btn-sm" style="height: 36px;">
+              <i class="fa-solid fa-check"></i> Salvar Acompanhamento
+            </button>
+          </div>
+        </form>
+      <% } %>
+    </div>
+
+    <div class="modal-footer" style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
+      <button type="button" class="btn btn-secondary" onclick="window.fecharModal('modal-detalhes-compra')">Fechar</button>
+      <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
+        <button type="button" class="btn btn-outline btn-sm" id="det-btn-copiar-email">
+          <i class="fa-regular fa-envelope"></i> Copiar p/ E-mail
+        </button>
+        <a href="#" class="btn btn-sm" id="det-btn-excel" style="background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; font-weight: 700;">
+          <i class="fa-solid fa-file-excel"></i> Excel
+        </a>
+        <a href="#" target="_blank" class="btn btn-primary btn-sm" id="det-btn-pdf" style="background: #DC2626; border-color: #DC2626;">
+          <i class="fa-solid fa-file-pdf"></i> Abrir PDF A4
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const COMPRAS_LISTA = <%- JSON.stringify(requisicoes || []) %>;
+  const COMPRAS_PRODUTOS = <%- JSON.stringify(produtos || []) %>;
+  const COMPRAS_CRITICOS = <%- JSON.stringify(produtosCriticos || []) %>;
+  const COMPRAS_PROXIMO_NUM = <%- JSON.stringify(proximoNumero || '') %>;
+  const COMPRAS_HOJE_YMD = <%- JSON.stringify(hojeYMD || '') %>;
+  const COMPRAS_USUARIO_NOME = <%- JSON.stringify((usuarioLogado && usuarioLogado.nome) ? usuarioLogado.nome : '') %>;
+  const COMPRAS_STATUS_META = <%- JSON.stringify(statusMeta || {}) %>;
+  const COMPRAS_PRIORIDADE_META = <%- JSON.stringify(prioridadeMeta || {}) %>;
+
+  let itensCompraEmEdicao = [];
+  let produtoSelecionadoCompra = null;
+  let cbCompraProd = null;
+
+  function escHtml(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function fmtDataBR(ymd) {
+    if (!ymd) return '-';
+    const m = String(ymd).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : ymd;
+  }
+
+  function inicializarComboboxCompra() {
+    if (cbCompraProd || !window.JpsSmartCombobox || !document.getElementById('cb-compra-produto-wrapper')) return;
+    cbCompraProd = window.JpsSmartCombobox.create({
+      containerId: 'cb-compra-produto-wrapper',
+      inputName: '',
+      placeholder: 'Digite nome, SKU, marca ou categoria para puxar do estoque...',
+      iconClass: 'fa-solid fa-box',
+      height: '38px',
+      required: false,
+      emptyText: 'Item não cadastrado no estoque — você pode digitar livremente abaixo.',
+      items: COMPRAS_PRODUTOS.map(p => ({
+        value: String(p.id),
+        label: p.nome,
+        sublabel: [p.sku, p.categoria, p.marca].filter(Boolean).join(' • '),
+        badge: `Estoque: ${p.quantidade} ${p.unidade}`,
+        badgeStyle: p.quantidade <= 0
+          ? 'background:#FEF2F2;color:#B91C1C;border-color:#FECACA;'
+          : (p.quantidade <= p.estoque_minimo
+            ? 'background:#FFFBEB;color:#B45309;border-color:#FDE68A;'
+            : 'background:#F0FDFA;color:#0F766E;border-color:#99F6E4;'),
+        searchText: `${p.nome} ${p.sku} ${p.categoria} ${p.marca}`,
+        meta: p
+      })),
+      onSelect: (item) => {
+        if (item && item.meta) {
+          produtoSelecionadoCompra = item.meta;
+          document.getElementById('add-item-codigo').value = item.meta.sku || '';
+          document.getElementById('add-item-descricao').value = item.meta.nome || '';
+          document.getElementById('add-item-unidade').value = item.meta.unidade || 'UN';
+          document.getElementById('add-item-estoque').value = Number(item.meta.quantidade || 0);
+          const sugestao = Math.max(1, (Number(item.meta.estoque_minimo || 0) * 2) - Number(item.meta.quantidade || 0));
+          document.getElementById('add-item-qtd').value = sugestao > 0 ? sugestao : 1;
+          document.getElementById('add-item-qtd').focus();
+          document.getElementById('add-item-qtd').select();
+        } else {
+          produtoSelecionadoCompra = null;
+        }
+      }
+    });
+  }
+
+  function renderTabelaItensCompra() {
+    const tbody = document.getElementById('tbody-itens-compra');
+    const contador = document.getElementById('compra-contador-itens');
+    if (contador) contador.textContent = String(itensCompraEmEdicao.length);
+    if (!tbody) return;
+
+    if (itensCompraEmEdicao.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="7" style="text-align: center; padding: 1.5rem; color: var(--text-muted); font-size: 0.82rem;">
+            Nenhum item adicionado ainda. Pesquise um item acima ou digite o código e descrição e clique em <strong>Adicionar</strong>.
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    tbody.innerHTML = itensCompraEmEdicao.map((it, idx) => `
+      <tr>
+        <td>
+          <input type="text" class="inline-edit" style="font-family: var(--font-mono);" value="${escHtml(it.codigo_item)}" oninput="atualizarCampoItemCompra(${idx}, 'codigo_item', this.value)" placeholder="Código">
+        </td>
+        <td>
+          <input type="text" class="inline-edit" value="${escHtml(it.descricao)}" oninput="atualizarCampoItemCompra(${idx}, 'descricao', this.value)" required>
+        </td>
+        <td>
+          <input type="text" class="inline-edit" style="text-align: center;" value="${escHtml(it.unidade || 'UN')}" oninput="atualizarCampoItemCompra(${idx}, 'unidade', this.value)">
+        </td>
+        <td>
+          <input type="number" class="inline-edit" style="text-align: center; font-weight: 700;" min="1" step="any" value="${it.quantidade_solicitada}" oninput="atualizarCampoItemCompra(${idx}, 'quantidade_solicitada', this.value)">
+        </td>
+        <td>
+          <input type="number" class="inline-edit" style="text-align: center;" min="0" step="any" value="${it.quantidade_estoque}" oninput="atualizarCampoItemCompra(${idx}, 'quantidade_estoque', this.value)">
+        </td>
+        <td>
+          <input type="text" class="inline-edit" value="${escHtml(it.justificativa || '')}" oninput="atualizarCampoItemCompra(${idx}, 'justificativa', this.value)" placeholder="Aplicação / motivo...">
+        </td>
+        <td style="text-align: center;">
+          <button type="button" class="btn btn-outline btn-sm" style="color: var(--danger); border-color: #FECACA; padding: 0.2rem 0.45rem;" onclick="removerItemCompra(${idx})" title="Remover item">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  function atualizarCampoItemCompra(idx, campo, valor) {
+    if (!itensCompraEmEdicao[idx]) return;
+    if (campo === 'quantidade_solicitada' || campo === 'quantidade_estoque') {
+      itensCompraEmEdicao[idx][campo] = Number(String(valor).replace(',', '.')) || 0;
+    } else {
+      itensCompraEmEdicao[idx][campo] = valor;
+    }
+  }
+
+  function removerItemCompra(idx) {
+    itensCompraEmEdicao.splice(idx, 1);
+    renderTabelaItensCompra();
+  }
+
+  function adicionarItemListaCompra() {
+    const cod = document.getElementById('add-item-codigo').value.trim();
+    const desc = document.getElementById('add-item-descricao').value.trim();
+    const un = document.getElementById('add-item-unidade').value.trim() || 'UN';
+    const qtd = Number(String(document.getElementById('add-item-qtd').value).replace(',', '.')) || 0;
+    const est = Number(String(document.getElementById('add-item-estoque').value).replace(',', '.')) || 0;
+    const just = document.getElementById('add-item-justificativa').value.trim();
+
+    if (!desc) {
+      alert('Informe a descrição do produto/material antes de adicionar.');
+      document.getElementById('add-item-descricao').focus();
+      return;
+    }
+    if (qtd <= 0) {
+      alert('Informe uma quantidade solicitada maior que zero.');
+      document.getElementById('add-item-qtd').focus();
+      return;
+    }
+
+    itensCompraEmEdicao.push({
+      produto_id: produtoSelecionadoCompra ? produtoSelecionadoCompra.id : null,
+      codigo_item: cod.toUpperCase(),
+      descricao: desc,
+      unidade: un.toUpperCase(),
+      quantidade_solicitada: qtd,
+      quantidade_estoque: Math.max(0, est),
+      justificativa: just
+    });
+
+    // Limpa campos de adição para o próximo item
+    produtoSelecionadoCompra = null;
+    if (cbCompraProd) cbCompraProd.setValue('', false);
+    document.getElementById('add-item-codigo').value = '';
+    document.getElementById('add-item-descricao').value = '';
+    document.getElementById('add-item-unidade').value = 'UN';
+    document.getElementById('add-item-qtd').value = '1';
+    document.getElementById('add-item-estoque').value = '0';
+    document.getElementById('add-item-justificativa').value = '';
+
+    renderTabelaItensCompra();
+    if (cbCompraProd) cbCompraProd.focus();
+  }
+
+  function carregarItensCriticosNaCompra() {
+    if (!COMPRAS_CRITICOS || COMPRAS_CRITICOS.length === 0) return;
+    let adicionados = 0;
+    COMPRAS_CRITICOS.forEach(p => {
+      const jaTem = itensCompraEmEdicao.some(it =>
+        (it.produto_id && String(it.produto_id) === String(p.id)) ||
+        (it.codigo_item && p.sku && it.codigo_item.toUpperCase() === p.sku.toUpperCase())
+      );
+      if (!jaTem) {
+        itensCompraEmEdicao.push({
+          produto_id: p.id,
+          codigo_item: (p.sku || '').toUpperCase(),
+          descricao: p.nome,
+          unidade: p.unidade || 'UN',
+          quantidade_solicitada: p.sugestao || 1,
+          quantidade_estoque: p.quantidade || 0,
+          justificativa: p.quantidade === 0 ? 'Reposição — estoque zerado' : 'Reposição — abaixo do mínimo'
+        });
+        adicionados++;
+      }
+    });
+    renderTabelaItensCompra();
+    if (adicionados === 0) {
+      alert('Todos os itens críticos já estão na lista desta requisição.');
+    }
+  }
+
+  function abrirModalNovaCompra() {
+    inicializarComboboxCompra();
+    const form = document.getElementById('form-requisicao-compra');
+    form.action = '/compras';
+    document.getElementById('titulo-modal-compra').innerHTML = '<i class="fa-solid fa-cart-plus" style="color: var(--primary);"></i> Nova Requisição de Compra';
+    document.getElementById('compra-numero').value = COMPRAS_PROXIMO_NUM;
+    document.getElementById('compra-data').value = COMPRAS_HOJE_YMD;
+    document.getElementById('compra-prioridade').value = 'NORMAL';
+    document.getElementById('compra-solicitante').value = COMPRAS_USUARIO_NOME;
+    document.getElementById('compra-setor').value = 'Campo / Obra';
+    document.getElementById('compra-cc').value = '';
+    document.getElementById('compra-status').value = 'ENVIADA';
+    document.getElementById('compra-erp').value = '';
+    document.getElementById('compra-email').value = '';
+    document.getElementById('compra-observacoes').value = '';
+
+    itensCompraEmEdicao = [];
+    renderTabelaItensCompra();
+    window.abrirModal('modal-form-compra');
+  }
+
+  function abrirModalEditarCompra(id) {
+    inicializarComboboxCompra();
+    const req = COMPRAS_LISTA.find(r => String(r.id) === String(id));
+    if (!req) return;
+
+    const form = document.getElementById('form-requisicao-compra');
+    form.action = `/compras/${req.id}/editar`;
+    document.getElementById('titulo-modal-compra').innerHTML = `<i class="fa-solid fa-pen" style="color: var(--primary);"></i> Editar Requisição — ${escHtml(req.numero)}`;
+    document.getElementById('compra-numero').value = req.numero || '';
+    document.getElementById('compra-data').value = String(req.data_solicitacao || '').substring(0, 10);
+    document.getElementById('compra-prioridade').value = req.prioridade || 'NORMAL';
+    document.getElementById('compra-solicitante').value = req.solicitante || '';
+    document.getElementById('compra-setor').value = req.setor || 'Campo / Obra';
+    document.getElementById('compra-cc').value = req.centro_custo || '';
+    document.getElementById('compra-status').value = req.status || 'ENVIADA';
+    document.getElementById('compra-erp').value = req.numero_pedido_erp || '';
+    document.getElementById('compra-email').value = req.email_destino || '';
+    document.getElementById('compra-observacoes').value = req.observacoes || '';
+
+    itensCompraEmEdicao = (req.itens || []).map(it => ({
+      produto_id: it.produto_id || null,
+      codigo_item: it.codigo_item || '',
+      descricao: it.descricao || '',
+      unidade: it.unidade || 'UN',
+      quantidade_solicitada: Number(it.quantidade_solicitada || 1),
+      quantidade_estoque: Number(it.quantidade_estoque || 0),
+      justificativa: it.justificativa || ''
+    }));
+    renderTabelaItensCompra();
+    window.abrirModal('modal-form-compra');
+  }
+
+  function submeterFormCompra(e) {
+    // Se o usuário digitou um item nos campos mas esqueceu de clicar em "Adicionar", adiciona automaticamente!
+    const descPendente = (document.getElementById('add-item-descricao')?.value || '').trim();
+    if (descPendente) {
+      adicionarItemListaCompra();
+    }
+
+    const validos = itensCompraEmEdicao.filter(it => (it.descricao || '').trim().length > 0 && Number(it.quantidade_solicitada) > 0);
+    if (validos.length === 0) {
+      e.preventDefault();
+      alert('Adicione pelo menos 1 item na requisição de compra antes de salvar.');
+      return false;
+    }
+
+    document.getElementById('compra-itens-json').value = JSON.stringify(validos);
+    return true;
+  }
+
+  function abrirModalDetalhesCompra(id) {
+    const req = COMPRAS_LISTA.find(r => String(r.id) === String(id));
+    if (!req) return;
+
+    const st = COMPRAS_STATUS_META[req.status] || { label: req.status };
+    const pr = COMPRAS_PRIORIDADE_META[req.prioridade] || { label: req.prioridade };
+
+    document.getElementById('det-compra-titulo').innerHTML = `
+      <i class="fa-solid fa-file-lines" style="color: var(--primary);"></i>
+      Requisição <span style="font-family: var(--font-mono); color: var(--primary-hover);">${escHtml(req.numero)}</span>
+    `;
+
+    document.getElementById('det-compra-cabecalho').innerHTML = `
+      <div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Data da Solicitação</span><strong>${fmtDataBR(req.data_solicitacao)}</strong></div>
+      <div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Solicitante</span><strong>${escHtml(req.solicitante)}</strong></div>
+      <div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Setor / Departamento</span><strong>${escHtml(req.setor || '-')}</strong></div>
+      <div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Centro de Custo / Obra</span><strong>${escHtml(req.centro_custo || req.obra_nome || '-')}</strong></div>
+      <div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Prioridade</span><strong>${escHtml(pr.label)}</strong></div>
+      <div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Status Atual</span><strong>${escHtml(st.label)}</strong></div>
+      ${req.numero_pedido_erp ? `<div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Nº Pedido ERP</span><strong style="font-family:var(--font-mono);">${escHtml(req.numero_pedido_erp)}</strong></div>` : ''}
+      ${req.fornecedor ? `<div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Fornecedor</span><strong>${escHtml(req.fornecedor)}</strong></div>` : ''}
+      ${req.email_destino ? `<div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">E-mail Destino</span><strong>${escHtml(req.email_destino)}</strong></div>` : ''}
+    `;
+
+    const tbody = document.getElementById('det-compra-itens-tbody');
+    tbody.innerHTML = (req.itens || []).map(it => `
+      <tr>
+        <td style="font-family: var(--font-mono); font-weight: 700;">${escHtml(it.codigo_item || '-')}</td>
+        <td style="font-weight: 600;">${escHtml(it.descricao)}</td>
+        <td style="text-align: center; font-weight: 800; color: var(--primary-hover);">${it.quantidade_solicitada} ${escHtml(it.unidade || 'UN')}</td>
+        <td style="text-align: center; color: ${Number(it.quantidade_estoque) === 0 ? 'var(--danger)' : 'var(--text-body)'}; font-weight: 700;">${it.quantidade_estoque}</td>
+        <td style="color: var(--text-muted);">${escHtml(it.justificativa || '-')}</td>
+      </tr>
+    `).join('');
+
+    const formSt = document.getElementById('form-status-compra');
+    if (formSt) {
+      formSt.action = `/compras/${req.id}/status`;
+      document.getElementById('det-status-select').value = req.status || 'ENVIADA';
+      document.getElementById('det-status-erp').value = req.numero_pedido_erp || '';
+      document.getElementById('det-status-fornecedor').value = req.fornecedor || '';
+      document.getElementById('det-status-obs').value = req.observacoes || '';
+    }
+
+    document.getElementById('det-btn-pdf').href = `/compras/${req.id}/pdf?auto_print=1`;
+    document.getElementById('det-btn-excel').href = `/compras/${req.id}/excel`;
+    document.getElementById('det-btn-copiar-email').onclick = () => copiarResumoEmailCompra(req.id);
+
+    window.abrirModal('modal-detalhes-compra');
+  }
+
+  function copiarResumoEmailCompra(id) {
+    const req = COMPRAS_LISTA.find(r => String(r.id) === String(id));
+    if (!req) return;
+    const pr = (COMPRAS_PRIORIDADE_META[req.prioridade] || {}).label || req.prioridade;
+    const linhas = [
+      `Prezados,`,
+      ``,
+      `Segue solicitação de compra de materiais para confirmação de pedido (formulário em PDF anexo):`,
+      ``,
+      `• Número da Requisição: ${req.numero}`,
+      `• Data da Solicitação: ${fmtDataBR(req.data_solicitacao)}`,
+      `• Solicitante: ${req.solicitante} (${req.setor || 'Campo / Obra'})`,
+      `• Centro de Custo / Obra: ${req.centro_custo || req.obra_nome || '-'}`,
+      `• Prioridade: ${pr}`,
+      req.numero_pedido_erp ? `• Nº Pedido / RM: ${req.numero_pedido_erp}` : null,
+      ``,
+      `ITENS REQUISITADOS:`,
+      ...(req.itens || []).map((it, idx) =>
+        `${idx + 1}. [${it.codigo_item || 'S/C'}] ${it.descricao} — Qtd: ${it.quantidade_solicitada} ${it.unidade || 'UN'} (Em estoque: ${it.quantidade_estoque})${it.justificativa ? ' — ' + it.justificativa : ''}`
+      ),
+      req.observacoes ? `\nObservações: ${req.observacoes}` : null,
+      ``,
+      `Atenciosamente,`,
+      `${req.solicitante}`
+    ].filter(l => l !== null).join('\n');
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(linhas).then(() => {
+        alert('✅ Texto do e-mail copiado! Basta colar no corpo do e-mail junto com o PDF.');
+      }).catch(() => {
+        window.prompt('Copie o texto abaixo para o e-mail:', linhas);
+      });
+    } else {
+      window.prompt('Copie o texto abaixo para o e-mail:', linhas);
+    }
+  }
+</script>
+
+<%- include('../layouts/footer') %>

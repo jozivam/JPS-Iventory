@@ -251,6 +251,44 @@ function initDatabase() {
       FOREIGN KEY (obra_id) REFERENCES obras(id) ON DELETE CASCADE,
       UNIQUE(obra_id, codigo)
     );
+
+    CREATE TABLE IF NOT EXISTS requisicoes_compra (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      numero TEXT UNIQUE NOT NULL,
+      data_solicitacao TEXT NOT NULL,
+      solicitante TEXT NOT NULL,
+      solicitante_id INTEGER,
+      setor TEXT DEFAULT 'Campo / Obra',
+      centro_custo TEXT,
+      prioridade TEXT NOT NULL DEFAULT 'NORMAL' CHECK(prioridade IN ('BAIXA', 'NORMAL', 'ALTA', 'URGENTE')),
+      status TEXT NOT NULL DEFAULT 'ENVIADA' CHECK(status IN ('RASCUNHO', 'ENVIADA', 'APROVADA', 'COMPRADA', 'RECEBIDA_PARCIAL', 'RECEBIDA', 'CANCELADA')),
+      numero_pedido_erp TEXT,
+      fornecedor TEXT,
+      email_destino TEXT,
+      observacoes TEXT,
+      obra_id INTEGER,
+      almoxarifado_id INTEGER,
+      criado_em DATETIME DEFAULT (datetime('now', 'localtime')),
+      atualizado_em DATETIME DEFAULT (datetime('now', 'localtime')),
+      FOREIGN KEY (obra_id) REFERENCES obras(id) ON DELETE SET NULL,
+      FOREIGN KEY (almoxarifado_id) REFERENCES almoxarifados(id) ON DELETE SET NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS requisicoes_compra_itens (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      requisicao_compra_id INTEGER NOT NULL,
+      produto_id INTEGER,
+      codigo_item TEXT,
+      descricao TEXT NOT NULL,
+      unidade TEXT DEFAULT 'UN',
+      quantidade_solicitada REAL NOT NULL DEFAULT 1,
+      quantidade_estoque REAL NOT NULL DEFAULT 0,
+      quantidade_recebida REAL NOT NULL DEFAULT 0,
+      justificativa TEXT,
+      ordem INTEGER DEFAULT 0,
+      FOREIGN KEY (requisicao_compra_id) REFERENCES requisicoes_compra(id) ON DELETE CASCADE,
+      FOREIGN KEY (produto_id) REFERENCES produtos(id) ON DELETE SET NULL
+    );
   `);
 
   // Garante existência da Obra 1 e Almoxarifado 1 padrão para dados existentes

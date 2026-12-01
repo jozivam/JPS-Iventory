@@ -20,6 +20,7 @@ const FichaController = require('../controllers/FichaController');
 const RelatorioController = require('../controllers/RelatorioController');
 const SuprimentoController = require('../controllers/SuprimentoController');
 const ConferenciaController = require('../controllers/ConferenciaController');
+const CompraController = require('../controllers/CompraController');
 const ObraController = require('../controllers/ObraController');
 const OfflineSyncController = require('../controllers/OfflineSyncController');
 const { requireAuth, requireRole } = require('../middleware/auth');
@@ -60,6 +61,15 @@ router.post('/requisicoes', RequisicaoController.store);
 router.post('/requisicoes/:id/aprovar', requireRole('ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'), RequisicaoController.aprovar);
 router.post('/requisicoes/:id/recusar', requireRole('ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'), RequisicaoController.recusar);
 router.post('/requisicoes/:id/cancelar', RequisicaoController.cancelar);
+
+// --- REQUISIÇÕES DE COMPRA (SOLICITAÇÕES DE COMPRA, PDF OFICIAL & ACOMPANHAMENTO) ---
+router.get('/compras', CompraController.index);
+router.post('/compras', requireRole('ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'), CompraController.store);
+router.get('/compras/:id/pdf', CompraController.pdf);
+router.get('/compras/:id/excel', CompraController.exportarExcel);
+router.post('/compras/:id/editar', requireRole('ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'), CompraController.update);
+router.post('/compras/:id/status', requireRole('ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'), CompraController.atualizarStatus);
+router.post('/compras/:id/excluir', requireRole('ADMIN'), CompraController.delete);
 
 // --- BUSCA GERAL NO SISTEMA ---
 router.get('/busca', BuscaController.index);

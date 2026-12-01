@@ -3,8 +3,8 @@
  * Cacheia assets, fontes, ícones e telas principais para funcionamento rápido e offline.
  */
 
-const STATIC_CACHE = 'jps-almox-static-v13';
-const PAGES_CACHE = 'jps-almox-pages-v13';
+const STATIC_CACHE = 'jps-almox-static-v14';
+const PAGES_CACHE = 'jps-almox-pages-v14';
 
 const CORE_ASSETS = [
   '/css/style.css',
@@ -107,7 +107,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.pathname.startsWith('/api/offline/')) return;
   if (url.pathname === '/login' || url.pathname === '/logout') return;
-  if (url.pathname.includes('/exportar/excel') || url.pathname.includes('/modelo/excel') || url.pathname.startsWith('/relatorios/exportar/') || url.pathname === '/relatorios/pdf' || url.pathname.endsWith('/pdf') || url.pathname.startsWith('/conferencia') || url.pathname.startsWith('/obras') || url.pathname.startsWith('/contexto')) return;
+  if (url.pathname.includes('/exportar/excel') || url.pathname.includes('/modelo/excel') || url.pathname.endsWith('/excel') || url.pathname.startsWith('/relatorios/exportar/') || url.pathname === '/relatorios/pdf' || url.pathname.endsWith('/pdf') || url.pathname.startsWith('/conferencia') || url.pathname.startsWith('/obras') || url.pathname.startsWith('/compras') || url.pathname.startsWith('/contexto')) return;
 
   // 1. Assets Estáticos + Fontes + Ícones -> Cache-First com atualização em segundo plano
   if (isStaticAsset(url)) {
