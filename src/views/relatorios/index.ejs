@@ -360,47 +360,17 @@
   </form>
 </div>
 
-<!-- KPIs Consolidados -->
+<!-- KPIs Contextuais do Relatório Ativo -->
 <div class="balcao-kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); margin-bottom: 1.25rem;">
-  <div class="table-card" style="padding: 1rem 1.15rem; border-left: 4px solid var(--primary);">
-    <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted);">Inventário Filtrado</div>
-    <div style="font-size: 1.35rem; font-weight: 800; color: var(--text-main); margin-top: 2px;">
-      <%= kpisInventario.totalProdutos %> <span style="font-size: 0.78rem; font-weight: 600; color: var(--text-muted);">itens</span>
+  <% (kpisRelatorio || []).forEach(k => { %>
+    <div class="table-card" style="padding: 1rem 1.15rem; border-left: 4px solid <%= k.cor %>;">
+      <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted);"><%= k.label %></div>
+      <div style="font-size: 1.35rem; font-weight: 800; color: <%= k.corValor %>; margin-top: 2px;">
+        <%= k.valor %> <% if (k.unidade) { %><span style="font-size: 0.78rem; font-weight: 600; color: var(--text-muted);"><%= k.unidade %></span><% } %>
+      </div>
+      <div style="font-size: 0.74rem; color: var(--text-dim);"><%= k.sub %></div>
     </div>
-    <div style="font-size: 0.74rem; color: var(--text-dim);"><%= kpisInventario.totalUnidades %> un. físicas</div>
-  </div>
-
-  <div class="table-card" style="padding: 1rem 1.15rem; border-left: 4px solid #10B981;">
-    <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted);">Entradas no Período</div>
-    <div style="font-size: 1.35rem; font-weight: 800; color: #047857; margin-top: 2px;">
-      +<%= totaisMov.entradasQtd %> <span style="font-size: 0.78rem; font-weight: 600; color: var(--text-muted);">un.</span>
-    </div>
-    <div style="font-size: 0.74rem; color: var(--text-dim);"><%= totaisMov.entradasCount %> lançamento(s)</div>
-  </div>
-
-  <div class="table-card" style="padding: 1rem 1.15rem; border-left: 4px solid #EF4444;">
-    <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted);">Saídas & Trocas</div>
-    <div style="font-size: 1.35rem; font-weight: 800; color: #B91C1C; margin-top: 2px;">
-      -<%= totaisMov.saidasQtd + totaisMov.trocasQtd %> <span style="font-size: 0.78rem; font-weight: 600; color: var(--text-muted);">un.</span>
-    </div>
-    <div style="font-size: 0.74rem; color: var(--text-dim);"><%= totaisMov.saidasCount %> saída(s) • <%= totaisMov.trocasCount %> troca(s)</div>
-  </div>
-
-  <div class="table-card" style="padding: 1rem 1.15rem; border-left: 4px solid #F59E0B;">
-    <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted);">Cautelas em Aberto</div>
-    <div style="font-size: 1.35rem; font-weight: 800; color: #B45309; margin-top: 2px;">
-      <%= totalEmprestimosPendentesGlobalQtd %> <span style="font-size: 0.78rem; font-weight: 600; color: var(--text-muted);">un.</span>
-    </div>
-    <div style="font-size: 0.74rem; color: var(--text-dim);"><%= totalEmprestimosPendentesGlobalCount %> empréstimo(s) pendente(s)</div>
-  </div>
-
-  <div class="table-card" style="padding: 1rem 1.15rem; border-left: 4px solid #8B5CF6;">
-    <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted);">Alerta de Estoque</div>
-    <div style="font-size: 1.35rem; font-weight: 800; color: #6D28D9; margin-top: 2px;">
-      <%= kpisInventario.zerado + kpisInventario.baixo %> <span style="font-size: 0.78rem; font-weight: 600; color: var(--text-muted);">itens</span>
-    </div>
-    <div style="font-size: 0.74rem; color: var(--text-dim);"><%= kpisInventario.zerado %> zerado(s) • <%= kpisInventario.baixo %> baixo(s)</div>
-  </div>
+  <% }) %>
 </div>
 
 <!-- ========================================================================= -->

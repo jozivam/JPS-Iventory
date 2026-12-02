@@ -702,6 +702,246 @@ async function montarDadosRelatorio(query = {}, usuario = null, escopo = {}) {
     }
   });
 
+  // KPIs estritamente contextuais ao tipo de relatório gerado (usados na tela, no PDF e no Excel)
+  const kpisRelatorio = [];
+  if (tipoRelatorio === 'geral') {
+    kpisRelatorio.push(
+      {
+        label: 'Inventário Filtrado',
+        valor: `${kpisInventario.totalProdutos}`,
+        unidade: 'itens',
+        sub: `${kpisInventario.totalUnidades} un. físicas`,
+        cor: '#4F46E5',
+        corValor: '#0F172A'
+      },
+      {
+        label: 'Entradas no Período',
+        valor: `+${totaisMov.entradasQtd}`,
+        unidade: 'un.',
+        sub: `${totaisMov.entradasCount} lançamento(s)`,
+        cor: '#10B981',
+        corValor: '#047857'
+      },
+      {
+        label: 'Saídas & Trocas',
+        valor: `-${totaisMov.saidasQtd + totaisMov.trocasQtd}`,
+        unidade: 'un.',
+        sub: `${totaisMov.saidasCount} saída(s) • ${totaisMov.trocasCount} troca(s)`,
+        cor: '#EF4444',
+        corValor: '#B91C1C'
+      },
+      {
+        label: 'Cautelas em Aberto',
+        valor: `${totalEmprestimosPendentesGlobalQtd}`,
+        unidade: 'un.',
+        sub: `${totalEmprestimosPendentesGlobalCount} empréstimo(s) pendente(s)`,
+        cor: '#F59E0B',
+        corValor: '#B45309'
+      },
+      {
+        label: 'Alerta de Estoque',
+        valor: `${kpisInventario.zerado + kpisInventario.baixo}`,
+        unidade: 'itens',
+        sub: `${kpisInventario.zerado} zerado(s) • ${kpisInventario.baixo} baixo(s)`,
+        cor: '#8B5CF6',
+        corValor: '#6D28D9'
+      }
+    );
+  } else if (tipoRelatorio === 'movimentacoes') {
+    kpisRelatorio.push({
+      label: 'Registros no Extrato',
+      valor: `${totaisMov.totalRegistros}`,
+      unidade: 'lanç.',
+      sub: periodoDescricao,
+      cor: '#4F46E5',
+      corValor: '#0F172A'
+    });
+    if (!filtros.tipo_mov || filtros.tipo_mov === 'ENTRADA') {
+      kpisRelatorio.push({
+        label: 'Entradas',
+        valor: `+${totaisMov.entradasQtd}`,
+        unidade: 'un.',
+        sub: `${totaisMov.entradasCount} lançamento(s)`,
+        cor: '#10B981',
+        corValor: '#047857'
+      });
+    }
+    if (!filtros.tipo_mov || filtros.tipo_mov === 'SAIDA' || filtros.tipo_mov === 'TROCA') {
+      kpisRelatorio.push({
+        label: filtros.tipo_mov === 'SAIDA' ? 'Saídas' : (filtros.tipo_mov === 'TROCA' ? 'Trocas' : 'Saídas & Trocas'),
+        valor: `-${totaisMov.saidasQtd + totaisMov.trocasQtd}`,
+        unidade: 'un.',
+        sub: `${totaisMov.saidasCount} saída(s) • ${totaisMov.trocasCount} troca(s)`,
+        cor: '#EF4444',
+        corValor: '#B91C1C'
+      });
+    }
+    if (!filtros.tipo_mov || filtros.tipo_mov === 'EMPRESTIMO' || filtros.tipo_mov === 'DEVOLUCAO') {
+      const temEmpOuDev = totaisMov.emprestimosCount > 0 || totaisMov.devolucoesCount > 0 || filtros.tipo_mov === 'EMPRESTIMO' || filtros.tipo_mov === 'DEVOLUCAO';
+      if (temEmpOuDev) {
+        kpisRelatorio.push({
+          label: 'Empréstimos / Devol.',
+          valor: `${totaisMov.emprestimosQtd} / ${totaisMov.devolucoesQtd}`,
+          unidade: 'un.',
+          sub: `${totaisMov.emprestimosCount} emp. • ${totaisMov.devolucoesCount} dev.`,
+          cor: '#F59E0B',
+          corValor: '#B45309'
+        });
+      }
+    }
+  } else if (tipoRelatorio === 'colaboradores') {
+    kpisRelatorio.push(
+      {
+        label: 'Colaboradores Listados',
+        valor: `${resumoColaboradores.length}`,
+        unidade: 'pessoa(s)',
+        sub: periodoDescricao,
+        cor: '#4F46E5',
+        corValor: '#0F172A'
+      },
+      {
+        label: 'Retiradas (Saídas/Trocas)',
+        valor: `${totaisMov.saidasQtd + totaisMov.trocasQtd}`,
+        unidade: 'un.',
+        sub: `${totaisMov.saidasCount} saída(s) • ${totaisMov.trocasCount} troca(s)`,
+        cor: '#EF4444',
+        corValor: '#B91C1C'
+      },
+      {
+        label: 'Empréstimos no Período',
+        valor: `${totaisMov.emprestimosQtd}`,
+        unidade: 'un.',
+        sub: `${totaisMov.devolucoesQtd} un. devolvida(s)`,
+        cor: '#0EA5E9',
+        corValor: '#0369A1'
+      },
+      {
+        label: 'Cautelas em Aberto',
+        valor: `${totalEmprestimosPendentesGlobalQtd}`,
+        unidade: 'un.',
+        sub: `${totalEmprestimosPendentesGlobalCount} empréstimo(s) pendente(s)`,
+        cor: '#F59E0B',
+        corValor: '#B45309'
+      }
+    );
+  } else if (tipoRelatorio === 'emprestimos') {
+    const totalUnLista = emprestimosLista.reduce((acc, m) => acc + Number(m.quantidade || 0), 0);
+    const pendentesLista = emprestimosLista.filter(m => (m.status_emprestimo || (m.data_devolucao ? 'DEVOLVIDO' : 'PENDENTE')) === 'PENDENTE');
+    const devolvidosLista = emprestimosLista.filter(m => (m.status_emprestimo || (m.data_devolucao ? 'DEVOLVIDO' : 'PENDENTE')) === 'DEVOLVIDO');
+    const pendentesUn = pendentesLista.reduce((acc, m) => acc + Number(m.quantidade || 0), 0);
+    const colabsUnicos = new Set(emprestimosLista.map(m => m.colaborador_resolvido_id ? `id:${m.colaborador_resolvido_id}` : `nome:${(m.colaborador_nome_exibicao || '').toLowerCase()}`));
+
+    kpisRelatorio.push(
+      {
+        label: 'Cautelas Listadas',
+        valor: `${emprestimosLista.length}`,
+        unidade: 'reg.',
+        sub: filtros.status_emprestimo === 'PENDENTE'
+          ? 'Somente em aberto'
+          : (filtros.status_emprestimo === 'DEVOLVIDO' ? 'Somente devolvidas' : `${pendentesLista.length} aberta(s) • ${devolvidosLista.length} dev.`),
+        cor: '#4F46E5',
+        corValor: '#0F172A'
+      },
+      {
+        label: 'Unidades na Lista',
+        valor: `${totalUnLista}`,
+        unidade: 'un.',
+        sub: 'Ferramentas / itens listados',
+        cor: '#0EA5E9',
+        corValor: '#0369A1'
+      },
+      {
+        label: 'Em Aberto (Pendentes)',
+        valor: `${pendentesUn}`,
+        unidade: 'un.',
+        sub: `${pendentesLista.length} cautela(s) pendente(s)`,
+        cor: '#F59E0B',
+        corValor: '#B45309'
+      },
+      {
+        label: 'Colaboradores',
+        valor: `${colabsUnicos.size}`,
+        unidade: 'pessoa(s)',
+        sub: 'Com registros nesta lista',
+        cor: '#10B981',
+        corValor: '#047857'
+      }
+    );
+  } else if (tipoRelatorio === 'inventario') {
+    kpisRelatorio.push(
+      {
+        label: 'Itens Listados',
+        valor: `${kpisInventario.totalProdutos}`,
+        unidade: 'itens',
+        sub: 'Referências filtradas',
+        cor: '#4F46E5',
+        corValor: '#0F172A'
+      },
+      {
+        label: 'Unidades Físicas',
+        valor: `${kpisInventario.totalUnidades}`,
+        unidade: 'un.',
+        sub: 'Saldo atual em estoque',
+        cor: '#0EA5E9',
+        corValor: '#0369A1'
+      },
+      {
+        label: 'Estoque Normal',
+        valor: `${kpisInventario.normal}`,
+        unidade: 'itens',
+        sub: 'Dentro do nível seguro',
+        cor: '#10B981',
+        corValor: '#047857'
+      },
+      {
+        label: 'Baixo / Zerado',
+        valor: `${kpisInventario.zerado + kpisInventario.baixo}`,
+        unidade: 'itens',
+        sub: `${kpisInventario.zerado} zerado(s) • ${kpisInventario.baixo} baixo(s)`,
+        cor: '#EF4444',
+        corValor: '#B91C1C'
+      }
+    );
+  } else if (tipoRelatorio === 'reposicao') {
+    const zeradosRep = itensReposicao.filter(p => Number(p.quantidade || 0) === 0).length;
+    const baixosRep = itensReposicao.length - zeradosRep;
+    const totalSugestao = itensReposicao.reduce((acc, p) => acc + Number(p.sugestao_compra || 0), 0);
+    kpisRelatorio.push(
+      {
+        label: 'Itens p/ Reposição',
+        valor: `${itensReposicao.length}`,
+        unidade: 'itens',
+        sub: 'Em alerta de compra',
+        cor: '#8B5CF6',
+        corValor: '#6D28D9'
+      },
+      {
+        label: 'Zerados (Urgente)',
+        valor: `${zeradosRep}`,
+        unidade: 'itens',
+        sub: 'Saldo atual igual a 0',
+        cor: '#EF4444',
+        corValor: '#B91C1C'
+      },
+      {
+        label: 'Abaixo Mín. / ≤10d',
+        valor: `${baixosRep}`,
+        unidade: 'itens',
+        sub: 'Atenção / antecipar compra',
+        cor: '#F59E0B',
+        corValor: '#B45309'
+      },
+      {
+        label: 'Sugestão de Compra',
+        valor: `+${totalSugestao}`,
+        unidade: 'un.',
+        sub: 'Total sugerido p/ reposição',
+        cor: '#4F46E5',
+        corValor: '#3730A3'
+      }
+    );
+  }
+
   return {
     tipoRelatorio,
     metaRelatorio,
@@ -721,6 +961,7 @@ async function montarDadosRelatorio(query = {}, usuario = null, escopo = {}) {
       colaboradores: todosColaboradores,
       produtos: todosProdutos
     },
+    kpisRelatorio,
     kpisInventario,
     totaisMov,
     totalEmprestimosPendentesGlobalQtd,
@@ -797,26 +1038,21 @@ class RelatorioController {
         xlsx.utils.book_append_sheet(wb, ws, nomeAba.substring(0, 31));
       };
 
-      // Aba 1 de Metadados / Capa Resumida em todos os relatórios
+      // Aba 1 de Metadados / Capa Resumida com apenas os indicadores pertinentes ao relatório gerado
       const capaRows = [
         { 'Indicador': 'Sistema', 'Valor': 'JPS Almoxarifado' },
         { 'Indicador': 'Relatório', 'Valor': dados.metaRelatorio.titulo },
-        { 'Indicador': 'Período', 'Valor': dados.periodoDescricao },
+        ...(dados.tipoRelatorio !== 'inventario' && dados.tipoRelatorio !== 'reposicao'
+          ? [{ 'Indicador': 'Período', 'Valor': dados.periodoDescricao }]
+          : []),
         { 'Indicador': 'Filtros Aplicados', 'Valor': dados.filtrosAtivosTexto },
         { 'Indicador': 'Emitido Por', 'Valor': dados.emitidoPor },
         { 'Indicador': 'Data / Hora de Emissão', 'Valor': dados.geradoEm },
         { 'Indicador': '---', 'Valor': '---' },
-        { 'Indicador': 'Produtos no Inventário (filtrados)', 'Valor': dados.kpisInventario.totalProdutos },
-        { 'Indicador': 'Unidades Físicas em Estoque', 'Valor': dados.kpisInventario.totalUnidades },
-        { 'Indicador': 'Itens Zerados', 'Valor': dados.kpisInventario.zerado },
-        { 'Indicador': 'Itens com Estoque Baixo', 'Valor': dados.kpisInventario.baixo },
-        { 'Indicador': 'Movimentações no Período', 'Valor': dados.totaisMov.totalRegistros },
-        { 'Indicador': 'Total Entradas (un)', 'Valor': dados.totaisMov.entradasQtd },
-        { 'Indicador': 'Total Saídas (un)', 'Valor': dados.totaisMov.saidasQtd },
-        { 'Indicador': 'Total Empréstimos no Período (un)', 'Valor': dados.totaisMov.emprestimosQtd },
-        { 'Indicador': 'Total Devoluções no Período (un)', 'Valor': dados.totaisMov.devolucoesQtd },
-        { 'Indicador': 'Total Trocas no Período (un)', 'Valor': dados.totaisMov.trocasQtd },
-        { 'Indicador': 'Ferramentas em Cautela Aberta (atual)', 'Valor': dados.totalEmprestimosPendentesGlobalQtd }
+        ...(dados.kpisRelatorio || []).map(k => ({
+          'Indicador': k.label,
+          'Valor': `${k.valor}${k.unidade ? ' ' + k.unidade : ''}${k.sub ? ' (' + k.sub + ')' : ''}`
+        }))
       ];
 
       const mapMovRows = (lista) => lista.map(m => ({

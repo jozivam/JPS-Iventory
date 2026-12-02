@@ -21,6 +21,7 @@ const RelatorioController = require('../controllers/RelatorioController');
 const SuprimentoController = require('../controllers/SuprimentoController');
 const ConferenciaController = require('../controllers/ConferenciaController');
 const CompraController = require('../controllers/CompraController');
+const TransferenciaController = require('../controllers/TransferenciaController');
 const ObraController = require('../controllers/ObraController');
 const OfflineSyncController = require('../controllers/OfflineSyncController');
 const { requireAuth, requireRole } = require('../middleware/auth');
@@ -70,6 +71,16 @@ router.get('/compras/:id/excel', CompraController.exportarExcel);
 router.post('/compras/:id/editar', requireRole('ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'), CompraController.update);
 router.post('/compras/:id/status', requireRole('ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'), CompraController.atualizarStatus);
 router.post('/compras/:id/excluir', requireRole('ADMIN'), CompraController.delete);
+
+// --- ENVIOS & TRANSFERÊNCIAS EM LOTE (ROMANEIOS, BAIXA EM LOTE & PDF A4) ---
+router.get('/transferencias', TransferenciaController.index);
+router.post('/transferencias', requireRole('ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'), TransferenciaController.store);
+router.get('/transferencias/:id/pdf', TransferenciaController.pdf);
+router.get('/transferencias/:id/excel', TransferenciaController.exportarExcel);
+router.post('/transferencias/:id/editar', requireRole('ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'), TransferenciaController.update);
+router.post('/transferencias/:id/efetivar', requireRole('ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'), TransferenciaController.efetivar);
+router.post('/transferencias/:id/status', requireRole('ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'), TransferenciaController.atualizarStatus);
+router.post('/transferencias/:id/excluir', requireRole('ADMIN'), TransferenciaController.delete);
 
 // --- BUSCA GERAL NO SISTEMA ---
 router.get('/busca', BuscaController.index);

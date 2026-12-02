@@ -289,6 +289,51 @@ function initDatabase() {
       FOREIGN KEY (requisicao_compra_id) REFERENCES requisicoes_compra(id) ON DELETE CASCADE,
       FOREIGN KEY (produto_id) REFERENCES produtos(id) ON DELETE SET NULL
     );
+
+    CREATE TABLE IF NOT EXISTS transferencias_lote (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      numero TEXT UNIQUE NOT NULL,
+      data_envio TEXT NOT NULL,
+      tipo_destino TEXT NOT NULL DEFAULT 'INTERNO' CHECK(tipo_destino IN ('INTERNO', 'EXTERNO')),
+      obra_origem_id INTEGER,
+      almoxarifado_origem_id INTEGER,
+      origem_nome TEXT,
+      obra_destino_id INTEGER,
+      almoxarifado_destino_id INTEGER,
+      destino_nome TEXT NOT NULL,
+      responsavel_envio TEXT NOT NULL,
+      responsavel_recebimento TEXT,
+      motorista TEXT,
+      veiculo_placa TEXT,
+      nota_fiscal TEXT,
+      status TEXT NOT NULL DEFAULT 'EM_TRANSITO' CHECK(status IN ('RASCUNHO', 'EM_TRANSITO', 'RECEBIDO', 'CANCELADO')),
+      estoque_movimentado INTEGER NOT NULL DEFAULT 0,
+      data_recebimento DATETIME,
+      observacoes TEXT,
+      criado_em DATETIME DEFAULT (datetime('now', 'localtime')),
+      atualizado_em DATETIME DEFAULT (datetime('now', 'localtime')),
+      FOREIGN KEY (obra_origem_id) REFERENCES obras(id) ON DELETE SET NULL,
+      FOREIGN KEY (almoxarifado_origem_id) REFERENCES almoxarifados(id) ON DELETE SET NULL,
+      FOREIGN KEY (obra_destino_id) REFERENCES obras(id) ON DELETE SET NULL,
+      FOREIGN KEY (almoxarifado_destino_id) REFERENCES almoxarifados(id) ON DELETE SET NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS transferencias_lote_itens (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      transferencia_id INTEGER NOT NULL,
+      produto_id INTEGER,
+      codigo_item TEXT,
+      descricao TEXT NOT NULL,
+      unidade TEXT DEFAULT 'UN',
+      tag_patrimonio TEXT,
+      condicao TEXT DEFAULT 'BOM',
+      quantidade REAL NOT NULL DEFAULT 1,
+      saldo_origem_antes REAL DEFAULT 0,
+      observacao TEXT,
+      ordem INTEGER DEFAULT 0,
+      FOREIGN KEY (transferencia_id) REFERENCES transferencias_lote(id) ON DELETE CASCADE,
+      FOREIGN KEY (produto_id) REFERENCES produtos(id) ON DELETE SET NULL
+    );
   `);
 
   // Garante existência da Obra 1 e Almoxarifado 1 padrão para dados existentes

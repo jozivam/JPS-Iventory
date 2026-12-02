@@ -1,0 +1,1112 @@
+<%- include('../layouts/header') %>
+
+<style>
+  .trf-filters-grid {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr 1fr auto;
+    gap: 0.7rem;
+    align-items: end;
+  }
+
+  .trf-form-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .trf-add-item-bar {
+    background: #F0FDFA;
+    border: 1.5px solid #99F6E4;
+    border-radius: 10px;
+    padding: 0.85rem;
+    margin-bottom: 0.85rem;
+  }
+
+  .trf-add-manual-grid {
+    display: grid;
+    grid-template-columns: 105px 1fr 115px 96px 82px auto;
+    gap: 0.5rem;
+    align-items: end;
+    margin-top: 0.65rem;
+  }
+
+  .trf-itens-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.82rem;
+  }
+
+  .trf-itens-table th {
+    background: #F1F5F9;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    padding: 0.55rem 0.5rem;
+    text-align: left;
+    border-bottom: 1.5px solid var(--border-color);
+  }
+
+  .trf-itens-table td {
+    padding: 0.45rem 0.4rem;
+    border-bottom: 1px solid var(--border-light);
+    vertical-align: middle;
+  }
+
+  .trf-itens-table input.inline-edit,
+  .trf-itens-table select.inline-edit {
+    width: 100%;
+    height: 32px;
+    padding: 0 0.42rem;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    font-size: 0.79rem;
+    background: #ffffff;
+    color: var(--text-main);
+  }
+
+  .trf-itens-table input.inline-edit:focus,
+  .trf-itens-table select.inline-edit:focus {
+    outline: none;
+    border-color: #0D9488;
+    box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.16);
+  }
+
+  .trf-preview-chip {
+    display: inline-block;
+    font-size: 0.72rem;
+    background: #F8FAFC;
+    border: 1px solid var(--border-color);
+    color: var(--text-body);
+    padding: 1px 6px;
+    border-radius: 5px;
+    margin: 2px 3px 0 0;
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+
+  @media (max-width: 960px) {
+    .trf-filters-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+    .trf-form-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .trf-add-manual-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .trf-filters-grid,
+    .trf-form-grid,
+    .trf-add-manual-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<% if (sucesso) { %>
+  <div class="alert alert-success">
+    <div><i class="fa-solid fa-circle-check"></i> <%= sucesso %></div>
+    <button type="button" class="alert-close"><i class="fa-solid fa-xmark"></i></button>
+  </div>
+<% } %>
+
+<% if (erro) { %>
+  <div class="alert alert-danger">
+    <div><i class="fa-solid fa-circle-exclamation"></i> <%= erro %></div>
+    <button type="button" class="alert-close"><i class="fa-solid fa-xmark"></i></button>
+  </div>
+<% } %>
+
+<% if (tabelaAusente) { %>
+  <div class="table-card" style="background: #FFFBEB; border: 1.5px solid #F59E0B; padding: 1.15rem 1.35rem; margin-bottom: 1.25rem;">
+    <div style="display: flex; align-items: flex-start; gap: 0.85rem;">
+      <i class="fa-solid fa-database" style="font-size: 1.4rem; color: #D97706; margin-top: 2px;"></i>
+      <div>
+        <h3 style="margin: 0 0 0.3rem 0; font-size: 0.98rem; color: #92400E;">Ativação única no Supabase necessária</h3>
+        <p style="margin: 0; font-size: 0.84rem; color: #78350F; line-height: 1.5;">
+          As tabelas de <strong>Transferências & Romaneios em Lote</strong> ainda não foram criadas no Supabase. Execute o script SQL
+          <code style="background: #FEF3C7; padding: 2px 6px; border-radius: 4px; font-weight: 700;">config/supabase/transferencias_lote.sql</code>
+          no <strong>SQL Editor</strong> do Supabase e recarregue esta página.
+        </p>
+      </div>
+    </div>
+  </div>
+<% } %>
+
+<!-- Cabeçalho -->
+<div class="page-header-flex">
+  <div class="page-title-wrap">
+    <h2>Envios & Transferências em Lote</h2>
+    <p>Monte romaneios com múltiplos itens para envio ao <strong>Almoxarifado Central</strong> ou outros canteiros, com baixa automática de estoque e <strong>Romaneio Oficial em PDF</strong>.</p>
+  </div>
+
+  <div class="page-actions-group">
+    <% if (usuarioLogado && ['ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'].includes(usuarioLogado.nivel_acesso)) { %>
+      <button type="button" class="btn btn-primary" style="background: #0F766E; border-color: #0F766E;" onclick="abrirModalNovaTransferencia()">
+        <i class="fa-solid fa-truck-ramp-box"></i> Novo Envio / Romaneio
+      </button>
+    <% } %>
+  </div>
+</div>
+
+<!-- KPIs -->
+<div class="balcao-kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); margin-bottom: 1.25rem;">
+  <div class="table-card" style="padding: 1rem 1.15rem; border-left: 4px solid #0F766E;">
+    <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted);">Total de Romaneios</div>
+    <div style="font-size: 1.45rem; font-weight: 800; color: var(--text-main); margin-top: 2px;"><%= kpis.total %></div>
+    <div style="font-size: 0.74rem; color: var(--text-dim);"><%= kpis.totalUnidades %> unidade(s) no total</div>
+  </div>
+
+  <div class="table-card" style="padding: 1rem 1.15rem; border-left: 4px solid #64748B;">
+    <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted);">Rascunhos</div>
+    <div style="font-size: 1.45rem; font-weight: 800; color: #475569; margin-top: 2px;"><%= kpis.rascunhos %></div>
+    <div style="font-size: 0.74rem; color: var(--text-dim);">Montando carga (sem baixa ainda)</div>
+  </div>
+
+  <div class="table-card" style="padding: 1rem 1.15rem; border-left: 4px solid #F59E0B;">
+    <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted);">Em Trânsito</div>
+    <div style="font-size: 1.45rem; font-weight: 800; color: #B45309; margin-top: 2px;"><%= kpis.emTransito %></div>
+    <div style="font-size: 0.74rem; color: var(--text-dim);">Enviados aguardando confirmação</div>
+  </div>
+
+  <div class="table-card" style="padding: 1rem 1.15rem; border-left: 4px solid #10B981;">
+    <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted);">Recebidos</div>
+    <div style="font-size: 1.45rem; font-weight: 800; color: #047857; margin-top: 2px;"><%= kpis.recebidos %></div>
+    <div style="font-size: 0.74rem; color: var(--text-dim);">Confirmados no destino</div>
+  </div>
+</div>
+
+<!-- Filtros -->
+<div class="table-card" style="padding: 1rem 1.15rem; margin-bottom: 1.25rem;">
+  <form action="/transferencias" method="GET" class="trf-filters-grid" style="margin: 0;">
+    <div>
+      <label class="form-label" style="font-size: 0.74rem; margin-bottom: 0.25rem;">Pesquisar Romaneio, Destino ou Item</label>
+      <input
+        type="text"
+        name="busca"
+        class="form-control"
+        style="height: 38px;"
+        placeholder="Nº TRF, destino, motorista, placa, TAG ou item..."
+        value="<%= filtros.busca %>"
+      >
+    </div>
+
+    <div>
+      <label class="form-label" style="font-size: 0.74rem; margin-bottom: 0.25rem;">Status</label>
+      <select name="status" class="form-control" style="height: 38px;">
+        <option value="TODOS" <%= filtros.status === 'TODOS' ? 'selected' : '' %>>Todos os Status</option>
+        <% Object.entries(statusMeta).forEach(([k, info]) => { %>
+          <option value="<%= k %>" <%= filtros.status === k ? 'selected' : '' %>><%= info.label %></option>
+        <% }) %>
+      </select>
+    </div>
+
+    <div>
+      <label class="form-label" style="font-size: 0.74rem; margin-bottom: 0.25rem;">Tipo de Envio</label>
+      <select name="tipo_destino" class="form-control" style="height: 38px;">
+        <option value="TODOS" <%= filtros.tipo_destino === 'TODOS' ? 'selected' : '' %>>Todos</option>
+        <option value="INTERNO" <%= filtros.tipo_destino === 'INTERNO' ? 'selected' : '' %>>Entre Canteiros / Almox. do Sistema</option>
+        <option value="EXTERNO" <%= filtros.tipo_destino === 'EXTERNO' ? 'selected' : '' %>>Destino Externo (Central / Matriz)</option>
+      </select>
+    </div>
+
+    <div style="display: flex; gap: 0.4rem;">
+      <button type="submit" class="btn btn-primary" style="height: 38px; white-space: nowrap;">
+        <i class="fa-solid fa-filter"></i> Filtrar
+      </button>
+      <a href="/transferencias" class="btn btn-outline" style="height: 38px; width: 38px; padding: 0; justify-content: center;" title="Limpar filtros">
+        <i class="fa-solid fa-rotate-left"></i>
+      </a>
+    </div>
+  </form>
+</div>
+
+<!-- Listagem -->
+<div class="table-card" style="padding: 0; overflow: hidden;">
+  <div style="padding: 0.95rem 1.25rem; border-bottom: 1px solid var(--border-light); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+    <h3 style="margin: 0; font-size: 0.98rem; font-weight: 800; color: var(--text-main);">
+      Romaneios Registrados (<%= transferencias.length %>)
+    </h3>
+    <span style="font-size: 0.78rem; color: var(--text-muted);">Monte como <strong>Rascunho</strong> enquanto separa a carga, ou clique em <strong>Despachar</strong> para baixar tudo no estoque em 1 clique.</span>
+  </div>
+
+  <!-- Tabela Desktop -->
+  <div class="table-responsive desktop-only">
+    <table class="clean-table">
+      <thead>
+        <tr>
+          <th>Nº Romaneio / Data</th>
+          <th>Origem → Destino</th>
+          <th>Transporte / Resp.</th>
+          <th>Itens da Carga</th>
+          <th style="text-align: center;">Status / Estoque</th>
+          <th style="text-align: right;">Ações</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (transferencias.length > 0) { %>
+          <% transferencias.forEach(t => {
+            const st = statusMeta[t.status] || statusMeta.EM_TRANSITO;
+          %>
+            <tr>
+              <td>
+                <div style="font-family: var(--font-mono); font-weight: 800; font-size: 0.88rem; color: #0F766E;">
+                  <%= t.numero %>
+                </div>
+                <div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 2px;">
+                  <i class="fa-regular fa-calendar"></i> <%= formatarDataBR(t.data_envio) %>
+                </div>
+                <% if (t.nota_fiscal) { %>
+                  <div style="font-family: var(--font-mono); font-size: 0.7rem; color: #3730A3; background: #EEF2FF; border: 1px solid #C7D2FE; padding: 1px 5px; border-radius: 4px; display: inline-block; margin-top: 3px;">
+                    NF: <%= t.nota_fiscal %>
+                  </div>
+                <% } %>
+              </td>
+
+              <td>
+                <div style="font-size: 0.74rem; color: var(--text-muted);">
+                  <i class="fa-solid fa-arrow-up-from-bracket"></i> <%= t.origem_exibicao %>
+                </div>
+                <div style="font-weight: 700; font-size: 0.85rem; color: var(--text-main); margin-top: 2px;">
+                  <i class="fa-solid fa-arrow-right" style="color: #0F766E;"></i> <%= t.destino_nome %>
+                </div>
+                <span style="font-size: 0.69rem; font-weight: 700; color: <%= t.tipo_destino === 'INTERNO' ? '#0F766E' : '#4338CA' %>;">
+                  <%= t.tipo_destino === 'INTERNO' ? 'Transferência entre Almoxarifados' : 'Envio Externo / Central' %>
+                </span>
+              </td>
+
+              <td>
+                <div style="font-weight: 600; font-size: 0.83rem; color: var(--text-main);"><%= t.responsavel_envio %></div>
+                <% if (t.responsavel_recebimento) { %>
+                  <div style="font-size: 0.72rem; color: var(--text-muted);">Dest.: <%= t.responsavel_recebimento %></div>
+                <% } %>
+                <% if (t.motorista || t.veiculo_placa) { %>
+                  <div style="font-size: 0.71rem; color: var(--text-dim); margin-top: 2px;">
+                    <i class="fa-solid fa-truck"></i> <%= [t.motorista, t.veiculo_placa].filter(Boolean).join(' • ') %>
+                  </div>
+                <% } %>
+              </td>
+
+              <td style="max-width: 300px;">
+                <div style="font-weight: 700; font-size: 0.82rem; color: var(--text-main);">
+                  <%= t.total_itens %> item(ns) • <%= t.total_unidades %> un.
+                </div>
+                <div>
+                  <% (t.itens || []).slice(0, 2).forEach(it => { %>
+                    <span class="trf-preview-chip" title="<%= it.codigo_item ? it.codigo_item + ' - ' : '' %><%= it.descricao %> (<%= it.quantidade %> <%= it.unidade %>)">
+                      <%= it.quantidade %>× <%= it.descricao %>
+                    </span>
+                  <% }) %>
+                  <% if ((t.itens || []).length > 2) { %>
+                    <span style="font-size: 0.72rem; color: #0F766E; font-weight: 700;">+<%= t.itens.length - 2 %> mais</span>
+                  <% } %>
+                </div>
+              </td>
+
+              <td style="text-align: center;">
+                <span class="badge" style="background: <%= st.bg %>; color: <%= st.color %>; border: 1px solid <%= st.border %>; font-weight: 700; font-size: 0.72rem; white-space: nowrap;">
+                  <i class="fa-solid <%= st.icon %>"></i> <%= st.label %>
+                </span>
+                <div style="font-size: 0.69rem; margin-top: 4px; font-weight: 700; color: <%= t.estoque_movimentado ? '#047857' : '#B45309' %>;">
+                  <%= t.estoque_movimentado ? '✓ Estoque movimentado' : '⏳ Aguardando baixa' %>
+                </div>
+              </td>
+
+              <td style="text-align: right; white-space: nowrap;">
+                <% if (!t.estoque_movimentado && t.status !== 'CANCELADO' && usuarioLogado && ['ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'].includes(usuarioLogado.nivel_acesso)) { %>
+                  <form action="/transferencias/<%= t.id %>/efetivar" method="POST" style="display: inline;" onsubmit="return confirm('Despachar o romaneio <%= t.numero %> e baixar/transferir todos os <%= t.total_itens %> item(ns) no estoque agora?');">
+                    <button type="submit" class="btn btn-sm" title="Despachar e movimentar estoque agora" style="background: #0F766E; color: #fff; border: none; padding: 0.32rem 0.55rem; font-weight: 700;">
+                      <i class="fa-solid fa-bolt"></i> Despachar
+                    </button>
+                  </form>
+                <% } %>
+                <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalDetalhesTrf(<%= t.id %>)" title="Ver detalhes e confirmar recebimento" style="padding: 0.32rem 0.55rem;">
+                  <i class="fa-solid fa-eye"></i>
+                </button>
+                <a href="/transferencias/<%= t.id %>/pdf?auto_print=1" target="_blank" class="btn btn-sm" title="Gerar Romaneio PDF A4" style="background: #FEE2E2; color: #B91C1C; border: 1px solid #FECACA; padding: 0.32rem 0.55rem; font-weight: 700;">
+                  <i class="fa-solid fa-file-pdf"></i> PDF
+                </a>
+                <a href="/transferencias/<%= t.id %>/excel" class="btn btn-sm" title="Exportar Excel (.xlsx)" style="background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; padding: 0.32rem 0.5rem;">
+                  <i class="fa-solid fa-file-excel"></i>
+                </a>
+                <button type="button" class="btn btn-outline btn-sm" onclick="copiarResumoTrf(<%= t.id %>)" title="Copiar resumo p/ E-mail / WhatsApp" style="padding: 0.32rem 0.5rem;">
+                  <i class="fa-regular fa-envelope"></i>
+                </button>
+                <% if (usuarioLogado && ['ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'].includes(usuarioLogado.nivel_acesso)) { %>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalEditarTrf(<%= t.id %>)" title="Editar romaneio" style="padding: 0.32rem 0.5rem;">
+                    <i class="fa-solid fa-pen"></i>
+                  </button>
+                <% } %>
+                <% if (usuarioLogado && usuarioLogado.nivel_acesso === 'ADMIN') { %>
+                  <form action="/transferencias/<%= t.id %>/excluir" method="POST" style="display: inline;" onsubmit="return confirm('Excluir o registro do romaneio <%= t.numero %>? (Movimentações já registradas no histórico permanecem preservadas.)');">
+                    <button type="submit" class="btn btn-outline btn-sm" title="Excluir romaneio" style="color: var(--danger); border-color: #FECACA; padding: 0.32rem 0.5rem;">
+                      <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                  </form>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        <% } else { %>
+          <tr>
+            <td colspan="6" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted);">
+              <i class="fa-solid fa-truck-ramp-box" style="font-size: 2.2rem; color: var(--border-color); display: block; margin-bottom: 0.65rem;"></i>
+              <div style="font-weight: 700; color: var(--text-main); margin-bottom: 0.25rem;">Nenhum envio ou romaneio registrado ainda</div>
+              <div style="font-size: 0.82rem;">Clique em <strong>Novo Envio / Romaneio</strong> para montar uma remessa com vários itens e gerar o Romaneio oficial em PDF.</div>
+            </td>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Cards Mobile -->
+  <div class="mobile-only" style="flex-direction: column; gap: 0.7rem; padding: 0.85rem;">
+    <% if (transferencias.length > 0) { %>
+      <% transferencias.forEach(t => {
+        const st = statusMeta[t.status] || statusMeta.EM_TRANSITO;
+      %>
+        <div class="inventory-mobile-card" style="padding: 0.9rem;">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.45rem;">
+            <div>
+              <div style="font-family: var(--font-mono); font-weight: 800; color: #0F766E; font-size: 0.92rem;"><%= t.numero %></div>
+              <div style="font-size: 0.75rem; color: var(--text-muted);"><%= formatarDataBR(t.data_envio) %> • Para: <strong><%= t.destino_nome %></strong></div>
+            </div>
+            <span class="badge" style="background: <%= st.bg %>; color: <%= st.color %>; border: 1px solid <%= st.border %>; font-size: 0.7rem; font-weight: 700;">
+              <%= st.label %>
+            </span>
+          </div>
+
+          <div style="font-size: 0.8rem; color: var(--text-body); margin-bottom: 0.55rem;">
+            <strong><%= t.total_itens %> item(ns)</strong> (<%= t.total_unidades %> un.) •
+            <span style="color: <%= t.estoque_movimentado ? '#047857' : '#B45309' %>; font-weight: 700;">
+              <%= t.estoque_movimentado ? 'Estoque movimentado' : 'Rascunho (sem baixa)' %>
+            </span>
+          </div>
+
+          <div style="display: flex; flex-wrap: wrap; gap: 0.4rem;">
+            <button type="button" class="btn btn-outline btn-sm" style="flex: 1;" onclick="abrirModalDetalhesTrf(<%= t.id %>)">
+              <i class="fa-solid fa-eye"></i> Detalhes
+            </button>
+            <a href="/transferencias/<%= t.id %>/pdf?auto_print=1" target="_blank" class="btn btn-sm" style="flex: 1; background: #FEE2E2; color: #B91C1C; border: 1px solid #FECACA; font-weight: 700; justify-content: center;">
+              <i class="fa-solid fa-file-pdf"></i> PDF
+            </a>
+            <button type="button" class="btn btn-outline btn-sm" onclick="copiarResumoTrf(<%= t.id %>)" title="Copiar resumo">
+              <i class="fa-regular fa-envelope"></i>
+            </button>
+            <% if (usuarioLogado && ['ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'].includes(usuarioLogado.nivel_acesso)) { %>
+              <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalEditarTrf(<%= t.id %>)" title="Editar">
+                <i class="fa-solid fa-pen"></i>
+              </button>
+            <% } %>
+          </div>
+        </div>
+      <% }) %>
+    <% } else { %>
+      <div style="text-align: center; padding: 2rem 1rem; color: var(--text-muted); font-size: 0.85rem;">
+        Nenhum romaneio registrado ainda.
+      </div>
+    <% } %>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- MODAL 1: NOVO / EDITAR ROMANEIO DE ENVIO / TRANSFERÊNCIA EM LOTE          -->
+<!-- ========================================================================= -->
+<div class="modal-overlay" id="modal-form-trf">
+  <div class="modal-container" style="max-width: 980px; width: 96%;">
+    <div class="modal-header">
+      <h3 id="titulo-modal-trf" style="margin: 0; font-size: 1.08rem; color: var(--text-main); display: flex; align-items: center; gap: 0.5rem;">
+        <i class="fa-solid fa-truck-ramp-box" style="color: #0F766E;"></i> Novo Envio / Romaneio em Lote
+      </h3>
+      <button type="button" class="btn btn-secondary btn-icon" onclick="window.fecharModal('modal-form-trf')">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <form id="form-trf-lote" action="/transferencias" method="POST" onsubmit="return submeterFormTrf(event)">
+      <input type="hidden" name="itens_json" id="trf-itens-json" value="[]">
+      <input type="hidden" name="efetivar_estoque" id="trf-efetivar-estoque" value="1">
+      <input type="hidden" name="abrir_pdf" id="trf-abrir-pdf" value="0">
+
+      <div class="modal-body" style="display: flex; flex-direction: column; gap: 1rem;">
+        <div id="aviso-trf-ja-movimentada" style="display: none; padding: 0.65rem 0.9rem; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px; font-size: 0.8rem; color: #92400E;">
+          <i class="fa-solid fa-lock"></i> Este romaneio já movimentou o estoque. Você pode atualizar os dados logísticos (motorista, placa, NF, recebedor, status e observações), mas a lista de itens fica bloqueada para auditoria.
+        </div>
+
+        <!-- 1. Cabeçalho da Remessa -->
+        <div>
+          <div style="font-size: 0.78rem; font-weight: 800; text-transform: uppercase; color: #0F766E; letter-spacing: 0.4px; margin-bottom: 0.55rem;">
+            1. Dados do Envio / Transferência
+          </div>
+          <div class="trf-form-grid">
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Nº Romaneio / Guia *</label>
+              <input type="text" name="numero" id="trf-numero" class="form-control" required placeholder="TRF-2026-1202">
+            </div>
+
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Data do Envio *</label>
+              <input type="date" name="data_envio" id="trf-data" class="form-control" required>
+            </div>
+
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Tipo de Destino *</label>
+              <select name="tipo_destino" id="trf-tipo-destino" class="form-control" onchange="alternarTipoDestinoTrf()">
+                <option value="EXTERNO">Destino Externo (Almox. Central / Matriz / Manut.)</option>
+                <option value="INTERNO">Canteiro / Almoxarifado Cadastrado no Sistema</option>
+              </select>
+            </div>
+
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Origem</label>
+              <input type="text" name="origem_nome" id="trf-origem" class="form-control" value="<%= origemLabelAtiva %>">
+            </div>
+
+            <div class="form-group" id="box-destino-interno" style="margin: 0; display: none;">
+              <label class="form-label">Almoxarifado de Destino (Sistema) *</label>
+              <select name="almoxarifado_destino_id" id="trf-destino-interno" class="form-control">
+                <option value="">Selecione o almoxarifado de destino...</option>
+                <% (almoxarifadosDestino || []).forEach(al => { %>
+                  <option value="<%= al.id %>" <%= String(al.id) === String(almoxarifadoOrigemPadraoId) ? 'data-mesma-origem="1"' : '' %>>
+                    <%= al.label %>
+                  </option>
+                <% }) %>
+              </select>
+            </div>
+
+            <div class="form-group" id="box-destino-externo" style="margin: 0;">
+              <label class="form-label">Nome do Destino *</label>
+              <input type="text" name="destino_nome" id="trf-destino-externo" class="form-control" placeholder="Ex: Almoxarifado Central — Matriz">
+            </div>
+
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Responsável pelo Envio *</label>
+              <input type="text" name="responsavel_envio" id="trf-resp-envio" class="form-control" required>
+            </div>
+
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Recebedor / Destinatário</label>
+              <input type="text" name="responsavel_recebimento" id="trf-resp-receb" class="form-control" placeholder="Quem vai receber no destino">
+            </div>
+
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Motorista / Transportador</label>
+              <input type="text" name="motorista" id="trf-motorista" class="form-control" placeholder="Opcional">
+            </div>
+
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Veículo / Placa</label>
+              <input type="text" name="veiculo_placa" id="trf-placa" class="form-control" placeholder="Ex: Caminhão ABC-1D23">
+            </div>
+
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Nota Fiscal / Guia Externa</label>
+              <input type="text" name="nota_fiscal" id="trf-nf" class="form-control" placeholder="Opcional">
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Itens do Romaneio -->
+        <div id="secao-itens-trf-edicao">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.55rem;">
+            <div style="font-size: 0.78rem; font-weight: 800; text-transform: uppercase; color: #0F766E; letter-spacing: 0.4px;">
+              2. Itens da Carga (<span id="trf-contador-itens">0</span> itens • <span id="trf-contador-un">0</span> unidades)
+            </div>
+            <span style="font-size: 0.74rem; color: var(--text-muted);">Adicione quantos itens precisar antes de salvar ou despachar.</span>
+          </div>
+
+          <div class="trf-add-item-bar" id="trf-add-bar">
+            <label class="form-label" style="font-size: 0.75rem; margin-bottom: 0.3rem; color: #115E59;">
+              <i class="fa-solid fa-magnifying-glass"></i>
+              Pesquisar item no estoque (preenche SKU, descrição, TAG/Patrimônio e saldo automaticamente) — ou digite livre abaixo:
+            </label>
+            <div id="cb-trf-produto-wrapper"></div>
+
+            <div class="trf-add-manual-grid">
+              <div>
+                <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">SKU / Cód.</label>
+                <input type="text" id="trf-add-codigo" class="form-control" style="height: 36px; font-family: var(--font-mono);" placeholder="SKU">
+              </div>
+              <div>
+                <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Descrição do Material / Ferramenta *</label>
+                <input type="text" id="trf-add-desc" class="form-control" style="height: 36px;" placeholder="Nome completo do item">
+              </div>
+              <div>
+                <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">TAG / Pat.</label>
+                <input type="text" id="trf-add-tag" class="form-control" style="height: 36px; font-family: var(--font-mono);" placeholder="Opcional">
+              </div>
+              <div>
+                <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Condição</label>
+                <select id="trf-add-cond" class="form-control" style="height: 36px; font-size: 0.8rem;">
+                  <option value="BOM" selected>Bom</option>
+                  <option value="NOVO">Novo</option>
+                  <option value="USADO">Usado</option>
+                  <option value="MANUTENCAO">Manut.</option>
+                  <option value="AVARIADO">Avariado</option>
+                </select>
+              </div>
+              <div>
+                <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Qtd *</label>
+                <input type="number" id="trf-add-qtd" class="form-control" style="height: 36px; font-weight: 700;" min="1" step="1" value="1">
+              </div>
+              <button type="button" class="btn btn-primary" style="height: 36px; background: #0F766E; border-color: #0F766E; white-space: nowrap;" onclick="adicionarItemTrf()">
+                <i class="fa-solid fa-plus"></i> Adicionar
+              </button>
+            </div>
+            <div style="margin-top: 0.45rem; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+              <input type="text" id="trf-add-obs" class="form-control" style="height: 34px; font-size: 0.8rem; flex: 1;" placeholder="Observação deste item (opcional — ex: vai na caixa nº 2, enviar sem carregador...)">
+              <span id="trf-add-saldo-hint" style="font-size: 0.74rem; color: #0F766E; font-weight: 700; display: none;"></span>
+            </div>
+          </div>
+
+          <div class="table-responsive" style="border: 1px solid var(--border-color); border-radius: 9px;">
+            <table class="trf-itens-table">
+              <thead>
+                <tr>
+                  <th style="width: 95px;">SKU / Cód.</th>
+                  <th>Descrição do Material / Ferramenta</th>
+                  <th style="width: 110px;">TAG / Pat.</th>
+                  <th style="width: 96px;">Condição</th>
+                  <th style="width: 78px;">Qtd</th>
+                  <th style="width: 165px;">Observação</th>
+                  <th style="width: 40px; text-align: center;"></th>
+                </tr>
+              </thead>
+              <tbody id="tbody-itens-trf"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="form-group" style="margin: 0;">
+          <label class="form-label">Observações Gerais da Remessa</label>
+          <textarea name="observacoes" id="trf-observacoes" class="form-control" rows="2" placeholder="Informações sobre volumes, caixas, prazo de chegada, motivo da devolução ao central..."></textarea>
+        </div>
+      </div>
+
+      <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+        <button type="button" class="btn btn-secondary" onclick="window.fecharModal('modal-form-trf')">Cancelar</button>
+        <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
+          <button type="submit" id="btn-trf-rascunho" class="btn btn-outline" onclick="prepararEnvioFormTrf(0, 0)" title="Salva a lista sem mexer no estoque ainda">
+            <i class="fa-solid fa-floppy-disk"></i> Salvar Rascunho
+          </button>
+          <button type="submit" id="btn-trf-despachar" class="btn btn-primary" style="background: #0F766E; border-color: #0F766E;" onclick="prepararEnvioFormTrf(1, 0)" title="Salva e baixa/transfere todos os itens no estoque agora">
+            <i class="fa-solid fa-bolt"></i> Despachar e Baixar Estoque
+          </button>
+          <button type="submit" id="btn-trf-despachar-pdf" class="btn btn-primary" style="background: #DC2626; border-color: #DC2626;" onclick="prepararEnvioFormTrf(1, 1)" title="Salva, movimenta o estoque e já abre o Romaneio PDF">
+            <i class="fa-solid fa-file-pdf"></i> Despachar + PDF
+          </button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- MODAL 2: DETALHES E CONFIRMAÇÃO DE RECEBIMENTO                            -->
+<!-- ========================================================================= -->
+<div class="modal-overlay" id="modal-detalhes-trf">
+  <div class="modal-container" style="max-width: 880px; width: 96%;">
+    <div class="modal-header">
+      <h3 id="det-trf-titulo" style="margin: 0; font-size: 1.05rem; color: var(--text-main); display: flex; align-items: center; gap: 0.5rem;">
+        <i class="fa-solid fa-truck-fast" style="color: #0F766E;"></i> Detalhes do Romaneio
+      </h3>
+      <button type="button" class="btn btn-secondary btn-icon" onclick="window.fecharModal('modal-detalhes-trf')">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <div class="modal-body" style="display: flex; flex-direction: column; gap: 1rem;">
+      <div id="det-trf-cabecalho" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.6rem; background: #F8FAFC; padding: 0.85rem; border-radius: 10px; border: 1px solid var(--border-color); font-size: 0.82rem;"></div>
+
+      <div>
+        <div style="font-size: 0.78rem; font-weight: 800; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.45rem;">
+          Relação de Itens da Carga
+        </div>
+        <div class="table-responsive" style="border: 1px solid var(--border-color); border-radius: 9px;">
+          <table class="trf-itens-table">
+            <thead>
+              <tr>
+                <th>SKU / Cód.</th>
+                <th>Descrição do Material / Ferramenta</th>
+                <th>TAG / Pat.</th>
+                <th style="text-align: center;">Condição</th>
+                <th style="text-align: center;">Quantidade</th>
+                <th>Observação</th>
+              </tr>
+            </thead>
+            <tbody id="det-trf-itens-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <% if (usuarioLogado && ['ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'].includes(usuarioLogado.nivel_acesso)) { %>
+        <form id="form-status-trf" method="POST" style="background: #F0FDFA; border: 1px solid #99F6E4; border-radius: 10px; padding: 0.9rem; margin: 0;">
+          <div style="font-size: 0.78rem; font-weight: 800; color: #115E59; margin-bottom: 0.55rem;">
+            <i class="fa-solid fa-clipboard-check"></i> Acompanhamento / Confirmação de Recebimento
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.6rem;">
+            <div>
+              <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Status</label>
+              <select name="status" id="det-trf-status" class="form-control" style="height: 36px;">
+                <% Object.entries(statusMeta).forEach(([k, info]) => { %>
+                  <option value="<%= k %>"><%= info.label %></option>
+                <% }) %>
+              </select>
+            </div>
+            <div>
+              <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Recebedor no Destino</label>
+              <input type="text" name="responsavel_recebimento" id="det-trf-receb" class="form-control" style="height: 36px;">
+            </div>
+            <div>
+              <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Motorista</label>
+              <input type="text" name="motorista" id="det-trf-motorista" class="form-control" style="height: 36px;">
+            </div>
+            <div>
+              <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Placa / NF</label>
+              <input type="text" name="nota_fiscal" id="det-trf-nf" class="form-control" style="height: 36px;" placeholder="Nota Fiscal">
+            </div>
+          </div>
+          <div style="margin-top: 0.55rem; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+            <input type="text" name="observacoes" id="det-trf-obs" class="form-control" style="height: 36px; flex: 1; min-width: 220px;" placeholder="Observações de recebimento / transporte...">
+            <button type="submit" class="btn btn-primary btn-sm" style="height: 36px; background: #0F766E; border-color: #0F766E;">
+              <i class="fa-solid fa-check"></i> Salvar Atualização
+            </button>
+          </div>
+        </form>
+      <% } %>
+    </div>
+
+    <div class="modal-footer" style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
+      <button type="button" class="btn btn-secondary" onclick="window.fecharModal('modal-detalhes-trf')">Fechar</button>
+      <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
+        <button type="button" class="btn btn-outline btn-sm" id="det-trf-btn-copiar">
+          <i class="fa-regular fa-envelope"></i> Copiar Resumo
+        </button>
+        <a href="#" class="btn btn-sm" id="det-trf-btn-excel" style="background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; font-weight: 700;">
+          <i class="fa-solid fa-file-excel"></i> Excel
+        </a>
+        <a href="#" target="_blank" class="btn btn-primary btn-sm" id="det-trf-btn-pdf" style="background: #DC2626; border-color: #DC2626;">
+          <i class="fa-solid fa-file-pdf"></i> Abrir Romaneio PDF
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const TRF_LISTA = <%- JSON.stringify(transferencias || []) %>;
+  const TRF_PRODUTOS = <%- JSON.stringify(produtos || []) %>;
+  const TRF_PROXIMO_NUM = <%- JSON.stringify(proximoNumero || '') %>;
+  const TRF_HOJE_YMD = <%- JSON.stringify(hojeYMD || '') %>;
+  const TRF_USUARIO_NOME = <%- JSON.stringify((usuarioLogado && usuarioLogado.nome) ? usuarioLogado.nome : '') %>;
+  const TRF_ORIGEM_PADRAO = <%- JSON.stringify(origemLabelAtiva || '') %>;
+  const TRF_STATUS_META = <%- JSON.stringify(statusMeta || {}) %>;
+  const TRF_COND_LABELS = <%- JSON.stringify(condicaoLabels || {}) %>;
+
+  let itensTrfEmEdicao = [];
+  let produtoSelTrf = null;
+  let cbTrfProd = null;
+  let editandoTrfBloqueada = false;
+
+  function escH(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function fmtDBR(ymd) {
+    if (!ymd) return '-';
+    const m = String(ymd).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : ymd;
+  }
+
+  function alternarTipoDestinoTrf() {
+    const tipo = document.getElementById('trf-tipo-destino').value;
+    const boxInt = document.getElementById('box-destino-interno');
+    const boxExt = document.getElementById('box-destino-externo');
+    const selInt = document.getElementById('trf-destino-interno');
+    const inpExt = document.getElementById('trf-destino-externo');
+
+    if (tipo === 'INTERNO') {
+      boxInt.style.display = 'block';
+      boxExt.style.display = 'none';
+      selInt.required = !editandoTrfBloqueada;
+      inpExt.required = false;
+    } else {
+      boxInt.style.display = 'none';
+      boxExt.style.display = 'block';
+      selInt.required = false;
+      inpExt.required = !editandoTrfBloqueada;
+    }
+  }
+
+  function inicializarComboboxTrf() {
+    if (cbTrfProd || !window.JpsSmartCombobox || !document.getElementById('cb-trf-produto-wrapper')) return;
+    cbTrfProd = window.JpsSmartCombobox.create({
+      containerId: 'cb-trf-produto-wrapper',
+      inputName: '',
+      placeholder: 'Digite nome, SKU, TAG ou patrimônio do item a enviar...',
+      iconClass: 'fa-solid fa-box-open',
+      height: '38px',
+      required: false,
+      emptyText: 'Item não encontrado no estoque — você pode digitar livremente abaixo.',
+      items: TRF_PRODUTOS.map(p => ({
+        value: String(p.id),
+        label: p.nome,
+        sublabel: [p.sku, p.tag ? ('TAG: ' + p.tag) : '', p.patrimonio ? ('PAT: ' + p.patrimonio) : '', p.categoria].filter(Boolean).join(' • '),
+        badge: `Saldo: ${p.quantidade} ${p.unidade}`,
+        badgeStyle: p.quantidade <= 0
+          ? 'background:#FEF2F2;color:#B91C1C;border-color:#FECACA;'
+          : 'background:#F0FDFA;color:#0F766E;border-color:#99F6E4;',
+        searchText: `${p.nome} ${p.sku} ${p.tag} ${p.patrimonio} ${p.marca} ${p.categoria}`,
+        meta: p
+      })),
+      onSelect: (item) => {
+        const hint = document.getElementById('trf-add-saldo-hint');
+        if (item && item.meta) {
+          produtoSelTrf = item.meta;
+          document.getElementById('trf-add-codigo').value = item.meta.sku || '';
+          document.getElementById('trf-add-desc').value = item.meta.nome || '';
+          const tagPat = [item.meta.tag, item.meta.patrimonio].filter(Boolean).join(' / ');
+          document.getElementById('trf-add-tag').value = tagPat;
+          const cond = String(item.meta.condicao || 'BOM').toUpperCase();
+          document.getElementById('trf-add-cond').value = ['NOVO', 'BOM', 'USADO', 'MANUTENCAO', 'AVARIADO'].includes(cond) ? cond : 'BOM';
+          const qtdInput = document.getElementById('trf-add-qtd');
+          qtdInput.value = item.meta.quantidade > 0 ? 1 : 1;
+          if (hint) {
+            hint.textContent = `Saldo disponível: ${item.meta.quantidade} ${item.meta.unidade}`;
+            hint.style.color = item.meta.quantidade > 0 ? '#0F766E' : '#B91C1C';
+            hint.style.display = 'inline';
+          }
+          qtdInput.focus();
+          qtdInput.select();
+        } else {
+          produtoSelTrf = null;
+          if (hint) hint.style.display = 'none';
+        }
+      }
+    });
+  }
+
+  function renderTabelaItensTrf() {
+    const tbody = document.getElementById('tbody-itens-trf');
+    const cItens = document.getElementById('trf-contador-itens');
+    const cUn = document.getElementById('trf-contador-un');
+    const totalUn = itensTrfEmEdicao.reduce((acc, it) => acc + (Number(it.quantidade) || 0), 0);
+    if (cItens) cItens.textContent = String(itensTrfEmEdicao.length);
+    if (cUn) cUn.textContent = String(totalUn);
+    if (!tbody) return;
+
+    if (itensTrfEmEdicao.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="7" style="text-align: center; padding: 1.5rem; color: var(--text-muted); font-size: 0.82rem;">
+            Nenhum item adicionado à carga ainda. Pesquise um item acima e clique em <strong>Adicionar</strong>.
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    const dis = editandoTrfBloqueada ? 'disabled' : '';
+    tbody.innerHTML = itensTrfEmEdicao.map((it, idx) => `
+      <tr>
+        <td>
+          <input type="text" class="inline-edit" style="font-family: var(--font-mono);" value="${escH(it.codigo_item)}" ${dis} oninput="atualizarCampoTrf(${idx}, 'codigo_item', this.value)">
+        </td>
+        <td>
+          <input type="text" class="inline-edit" value="${escH(it.descricao)}" ${dis} oninput="atualizarCampoTrf(${idx}, 'descricao', this.value)" required>
+        </td>
+        <td>
+          <input type="text" class="inline-edit" style="font-family: var(--font-mono);" value="${escH(it.tag_patrimonio || '')}" ${dis} oninput="atualizarCampoTrf(${idx}, 'tag_patrimonio', this.value)" placeholder="TAG/Pat.">
+        </td>
+        <td>
+          <select class="inline-edit" ${dis} onchange="atualizarCampoTrf(${idx}, 'condicao', this.value)">
+            <option value="BOM" ${it.condicao === 'BOM' ? 'selected' : ''}>Bom</option>
+            <option value="NOVO" ${it.condicao === 'NOVO' ? 'selected' : ''}>Novo</option>
+            <option value="USADO" ${it.condicao === 'USADO' ? 'selected' : ''}>Usado</option>
+            <option value="MANUTENCAO" ${it.condicao === 'MANUTENCAO' ? 'selected' : ''}>Manut.</option>
+            <option value="AVARIADO" ${it.condicao === 'AVARIADO' ? 'selected' : ''}>Avariado</option>
+          </select>
+        </td>
+        <td>
+          <input type="number" class="inline-edit" style="text-align: center; font-weight: 700;" min="1" step="1" value="${it.quantidade}" ${dis} oninput="atualizarCampoTrf(${idx}, 'quantidade', this.value)">
+        </td>
+        <td>
+          <input type="text" class="inline-edit" value="${escH(it.observacao || '')}" ${dis} oninput="atualizarCampoTrf(${idx}, 'observacao', this.value)" placeholder="Obs...">
+        </td>
+        <td style="text-align: center;">
+          ${editandoTrfBloqueada ? '' : `<button type="button" class="btn btn-outline btn-sm" style="color: var(--danger); border-color: #FECACA; padding: 0.2rem 0.42rem;" onclick="removerItemTrf(${idx})" title="Remover"><i class="fa-solid fa-xmark"></i></button>`}
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  function atualizarCampoTrf(idx, campo, valor) {
+    if (!itensTrfEmEdicao[idx]) return;
+    if (campo === 'quantidade') {
+      itensTrfEmEdicao[idx].quantidade = Math.max(1, parseInt(valor, 10) || 1);
+      const totalUn = itensTrfEmEdicao.reduce((acc, it) => acc + (Number(it.quantidade) || 0), 0);
+      const cUn = document.getElementById('trf-contador-un');
+      if (cUn) cUn.textContent = String(totalUn);
+    } else {
+      itensTrfEmEdicao[idx][campo] = valor;
+    }
+  }
+
+  function removerItemTrf(idx) {
+    itensTrfEmEdicao.splice(idx, 1);
+    renderTabelaItensTrf();
+  }
+
+  function adicionarItemTrf() {
+    const cod = document.getElementById('trf-add-codigo').value.trim();
+    const desc = document.getElementById('trf-add-desc').value.trim();
+    const tag = document.getElementById('trf-add-tag').value.trim();
+    const cond = document.getElementById('trf-add-cond').value || 'BOM';
+    const qtd = parseInt(document.getElementById('trf-add-qtd').value, 10) || 0;
+    const obs = document.getElementById('trf-add-obs').value.trim();
+
+    if (!desc) {
+      alert('Selecione ou informe a descrição do item antes de adicionar.');
+      document.getElementById('trf-add-desc').focus();
+      return;
+    }
+    if (qtd <= 0) {
+      alert('Informe uma quantidade válida (mínimo 1).');
+      document.getElementById('trf-add-qtd').focus();
+      return;
+    }
+
+    if (produtoSelTrf) {
+      const jaSomado = itensTrfEmEdicao
+        .filter(it => it.produto_id && String(it.produto_id) === String(produtoSelTrf.id))
+        .reduce((acc, it) => acc + Number(it.quantidade || 0), 0);
+      if (jaSomado + qtd > Number(produtoSelTrf.quantidade || 0)) {
+        const conf = confirm(
+          `Atenção: o saldo atual de "${produtoSelTrf.nome}" é ${produtoSelTrf.quantidade} ${produtoSelTrf.unidade} (já somando ${jaSomado + qtd} no romaneio). Deseja adicionar mesmo assim (ex: para salvar como rascunho)?`
+        );
+        if (!conf) return;
+      }
+    }
+
+    itensTrfEmEdicao.push({
+      produto_id: produtoSelTrf ? produtoSelTrf.id : null,
+      codigo_item: cod.toUpperCase(),
+      descricao: desc,
+      unidade: produtoSelTrf ? (produtoSelTrf.unidade || 'UN') : 'UN',
+      tag_patrimonio: tag,
+      condicao: cond,
+      quantidade: qtd,
+      saldo_origem_antes: produtoSelTrf ? Number(produtoSelTrf.quantidade || 0) : 0,
+      observacao: obs
+    });
+
+    produtoSelTrf = null;
+    if (cbTrfProd) cbTrfProd.setValue('', false);
+    document.getElementById('trf-add-codigo').value = '';
+    document.getElementById('trf-add-desc').value = '';
+    document.getElementById('trf-add-tag').value = '';
+    document.getElementById('trf-add-cond').value = 'BOM';
+    document.getElementById('trf-add-qtd').value = '1';
+    document.getElementById('trf-add-obs').value = '';
+    const hint = document.getElementById('trf-add-saldo-hint');
+    if (hint) hint.style.display = 'none';
+
+    renderTabelaItensTrf();
+    if (cbTrfProd) cbTrfProd.focus();
+  }
+
+  function prepararEnvioFormTrf(efetivar, abrirPdf) {
+    document.getElementById('trf-efetivar-estoque').value = String(efetivar);
+    document.getElementById('trf-abrir-pdf').value = String(abrirPdf);
+  }
+
+  function abrirModalNovaTransferencia() {
+    editandoTrfBloqueada = false;
+    inicializarComboboxTrf();
+    const form = document.getElementById('form-trf-lote');
+    form.action = '/transferencias';
+    document.getElementById('titulo-modal-trf').innerHTML = '<i class="fa-solid fa-truck-ramp-box" style="color: #0F766E;"></i> Novo Envio / Romaneio em Lote';
+    document.getElementById('aviso-trf-ja-movimentada').style.display = 'none';
+    document.getElementById('trf-add-bar').style.display = 'block';
+    document.getElementById('btn-trf-despachar').style.display = 'inline-flex';
+    document.getElementById('btn-trf-despachar-pdf').style.display = 'inline-flex';
+    document.getElementById('btn-trf-rascunho').innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Salvar Rascunho';
+
+    document.getElementById('trf-numero').value = TRF_PROXIMO_NUM;
+    document.getElementById('trf-data').value = TRF_HOJE_YMD;
+    document.getElementById('trf-tipo-destino').value = 'EXTERNO';
+    document.getElementById('trf-tipo-destino').disabled = false;
+    document.getElementById('trf-origem').value = TRF_ORIGEM_PADRAO;
+    document.getElementById('trf-destino-interno').value = '';
+    document.getElementById('trf-destino-externo').value = 'Almoxarifado Central';
+    document.getElementById('trf-resp-envio').value = TRF_USUARIO_NOME;
+    document.getElementById('trf-resp-receb').value = '';
+    document.getElementById('trf-motorista').value = '';
+    document.getElementById('trf-placa').value = '';
+    document.getElementById('trf-nf').value = '';
+    document.getElementById('trf-observacoes').value = '';
+
+    alternarTipoDestinoTrf();
+    itensTrfEmEdicao = [];
+    renderTabelaItensTrf();
+    window.abrirModal('modal-form-trf');
+  }
+
+  function abrirModalEditarTrf(id) {
+    const trf = TRF_LISTA.find(t => String(t.id) === String(id));
+    if (!trf) return;
+
+    editandoTrfBloqueada = Boolean(trf.estoque_movimentado);
+    inicializarComboboxTrf();
+    const form = document.getElementById('form-trf-lote');
+    form.action = `/transferencias/${trf.id}/editar`;
+    document.getElementById('titulo-modal-trf').innerHTML = `<i class="fa-solid fa-pen" style="color: #0F766E;"></i> Editar Romaneio — ${escH(trf.numero)}`;
+    document.getElementById('aviso-trf-ja-movimentada').style.display = editandoTrfBloqueada ? 'block' : 'none';
+    document.getElementById('trf-add-bar').style.display = editandoTrfBloqueada ? 'none' : 'block';
+    document.getElementById('btn-trf-despachar').style.display = editandoTrfBloqueada ? 'none' : 'inline-flex';
+    document.getElementById('btn-trf-despachar-pdf').style.display = editandoTrfBloqueada ? 'none' : 'inline-flex';
+    document.getElementById('btn-trf-rascunho').innerHTML = editandoTrfBloqueada
+      ? '<i class="fa-solid fa-floppy-disk"></i> Salvar Alterações'
+      : '<i class="fa-solid fa-floppy-disk"></i> Salvar Rascunho';
+
+    document.getElementById('trf-numero').value = trf.numero || '';
+    document.getElementById('trf-data').value = String(trf.data_envio || '').substring(0, 10);
+    document.getElementById('trf-tipo-destino').value = trf.tipo_destino || 'EXTERNO';
+    document.getElementById('trf-tipo-destino').disabled = editandoTrfBloqueada;
+    document.getElementById('trf-origem').value = trf.origem_exibicao || '';
+    document.getElementById('trf-destino-interno').value = trf.almoxarifado_destino_id ? String(trf.almoxarifado_destino_id) : '';
+    document.getElementById('trf-destino-externo').value = trf.destino_nome || '';
+    document.getElementById('trf-resp-envio').value = trf.responsavel_envio || '';
+    document.getElementById('trf-resp-receb').value = trf.responsavel_recebimento || '';
+    document.getElementById('trf-motorista').value = trf.motorista || '';
+    document.getElementById('trf-placa').value = trf.veiculo_placa || '';
+    document.getElementById('trf-nf').value = trf.nota_fiscal || '';
+    document.getElementById('trf-observacoes').value = trf.observacoes || '';
+
+    alternarTipoDestinoTrf();
+    itensTrfEmEdicao = (trf.itens || []).map(it => ({
+      produto_id: it.produto_id || null,
+      codigo_item: it.codigo_item || '',
+      descricao: it.descricao || '',
+      unidade: it.unidade || 'UN',
+      tag_patrimonio: it.tag_patrimonio || '',
+      condicao: it.condicao || 'BOM',
+      quantidade: Number(it.quantidade || 1),
+      saldo_origem_antes: Number(it.saldo_origem_antes || 0),
+      observacao: it.observacao || ''
+    }));
+    renderTabelaItensTrf();
+    window.abrirModal('modal-form-trf');
+  }
+
+  function submeterFormTrf(e) {
+    if (!editandoTrfBloqueada) {
+      const descPend = (document.getElementById('trf-add-desc')?.value || '').trim();
+      if (descPend) adicionarItemTrf();
+
+      const validos = itensTrfEmEdicao.filter(it => (it.descricao || '').trim().length > 0 && Number(it.quantidade) > 0);
+      if (validos.length === 0) {
+        e.preventDefault();
+        alert('Adicione pelo menos 1 item na carga antes de salvar o romaneio.');
+        return false;
+      }
+      document.getElementById('trf-itens-json').value = JSON.stringify(validos);
+    } else {
+      document.getElementById('trf-itens-json').value = '[]';
+      document.getElementById('trf-efetivar-estoque').value = '0';
+    }
+    return true;
+  }
+
+  function abrirModalDetalhesTrf(id) {
+    const trf = TRF_LISTA.find(t => String(t.id) === String(id));
+    if (!trf) return;
+
+    const st = TRF_STATUS_META[trf.status] || { label: trf.status };
+    document.getElementById('det-trf-titulo').innerHTML = `
+      <i class="fa-solid fa-truck-fast" style="color: #0F766E;"></i>
+      Romaneio <span style="font-family: var(--font-mono); color: #0F766E;">${escH(trf.numero)}</span>
+    `;
+
+    document.getElementById('det-trf-cabecalho').innerHTML = `
+      <div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Data do Envio</span><strong>${fmtDBR(trf.data_envio)}</strong></div>
+      <div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Origem</span><strong>${escH(trf.origem_exibicao)}</strong></div>
+      <div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Destino</span><strong>${escH(trf.destino_nome)}</strong></div>
+      <div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Responsável Envio</span><strong>${escH(trf.responsavel_envio)}</strong></div>
+      <div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Recebedor</span><strong>${escH(trf.responsavel_recebimento || '-')}</strong></div>
+      <div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Status / Estoque</span><strong>${escH(st.label)} • ${trf.estoque_movimentado ? '✓ Baixado' : 'Sem baixa'}</strong></div>
+      ${trf.motorista ? `<div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Motorista</span><strong>${escH(trf.motorista)}</strong></div>` : ''}
+      ${trf.veiculo_placa ? `<div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Veículo / Placa</span><strong style="font-family:var(--font-mono);">${escH(trf.veiculo_placa)}</strong></div>` : ''}
+      ${trf.nota_fiscal ? `<div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Nota Fiscal</span><strong style="font-family:var(--font-mono);">${escH(trf.nota_fiscal)}</strong></div>` : ''}
+    `;
+
+    document.getElementById('det-trf-itens-tbody').innerHTML = (trf.itens || []).map(it => `
+      <tr>
+        <td style="font-family: var(--font-mono); font-weight: 700;">${escH(it.codigo_item || '-')}</td>
+        <td style="font-weight: 600;">${escH(it.descricao)}</td>
+        <td style="font-family: var(--font-mono); font-size: 0.76rem;">${escH(it.tag_patrimonio || '-')}</td>
+        <td style="text-align: center;">${escH(TRF_COND_LABELS[it.condicao] || it.condicao || 'Bom')}</td>
+        <td style="text-align: center; font-weight: 800; color: #0F766E;">${it.quantidade} ${escH(it.unidade || 'UN')}</td>
+        <td style="color: var(--text-muted);">${escH(it.observacao || '-')}</td>
+      </tr>
+    `).join('');
+
+    const formSt = document.getElementById('form-status-trf');
+    if (formSt) {
+      formSt.action = `/transferencias/${trf.id}/status`;
+      document.getElementById('det-trf-status').value = trf.status || 'EM_TRANSITO';
+      document.getElementById('det-trf-receb').value = trf.responsavel_recebimento || '';
+      document.getElementById('det-trf-motorista').value = trf.motorista || '';
+      document.getElementById('det-trf-nf').value = trf.nota_fiscal || '';
+      document.getElementById('det-trf-obs').value = trf.observacoes || '';
+    }
+
+    document.getElementById('det-trf-btn-pdf').href = `/transferencias/${trf.id}/pdf?auto_print=1`;
+    document.getElementById('det-trf-btn-excel').href = `/transferencias/${trf.id}/excel`;
+    document.getElementById('det-trf-btn-copiar').onclick = () => copiarResumoTrf(trf.id);
+
+    window.abrirModal('modal-detalhes-trf');
+  }
+
+  function copiarResumoTrf(id) {
+    const trf = TRF_LISTA.find(t => String(t.id) === String(id));
+    if (!trf) return;
+    const texto = [
+      `ROMANEIO DE ENVIO / TRANSFERÊNCIA — ${trf.numero}`,
+      ``,
+      `• Data do Envio: ${fmtDBR(trf.data_envio)}`,
+      `• Origem: ${trf.origem_exibicao}`,
+      `• Destino: ${trf.destino_nome}`,
+      `• Responsável Envio: ${trf.responsavel_envio}`,
+      trf.responsavel_recebimento ? `• Recebedor: ${trf.responsavel_recebimento}` : null,
+      (trf.motorista || trf.veiculo_placa) ? `• Transporte: ${[trf.motorista, trf.veiculo_placa].filter(Boolean).join(' — ')}` : null,
+      trf.nota_fiscal ? `• Nota Fiscal: ${trf.nota_fiscal}` : null,
+      ``,
+      `ITENS ENVIADOS (${trf.total_itens} itens • ${trf.total_unidades} un.):`,
+      ...(trf.itens || []).map((it, idx) =>
+        `${idx + 1}. [${it.codigo_item || 'S/C'}] ${it.descricao}${it.tag_patrimonio ? ' (' + it.tag_patrimonio + ')' : ''} — Qtd: ${it.quantidade} ${it.unidade || 'UN'}${it.observacao ? ' — ' + it.observacao : ''}`
+      ),
+      trf.observacoes ? `\nObservações: ${trf.observacoes}` : null
+    ].filter(x => x !== null).join('\n');
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(texto).then(() => {
+        alert('✅ Resumo do romaneio copiado! Cole no e-mail ou WhatsApp junto com o PDF.');
+      }).catch(() => window.prompt('Copie o resumo abaixo:', texto));
+    } else {
+      window.prompt('Copie o resumo abaixo:', texto);
+    }
+  }
+</script>
+
+<%- include('../layouts/footer') %>

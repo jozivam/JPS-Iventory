@@ -337,7 +337,9 @@
       <div class="doc-meta">
         <div><strong>Emissão:</strong> <%= geradoEm %></div>
         <div><strong>Emitido por:</strong> <%= emitidoPor %></div>
-        <div><strong>Período:</strong> <%= periodoDescricao %></div>
+        <% if (tipoRelatorio !== 'inventario' && tipoRelatorio !== 'reposicao') { %>
+          <div><strong>Período:</strong> <%= periodoDescricao %></div>
+        <% } %>
       </div>
     </div>
 
@@ -348,33 +350,18 @@
       </div>
     </div>
 
-    <!-- Faixa de KPIs -->
-    <div class="pdf-kpi-row">
-      <div class="pdf-kpi">
-        <div class="pdf-kpi-label">Inventário</div>
-        <div class="pdf-kpi-val"><%= kpisInventario.totalProdutos %> itens</div>
-        <div class="pdf-kpi-sub"><%= kpisInventario.totalUnidades %> unidades</div>
-      </div>
-      <div class="pdf-kpi" style="border-top-color: #10b981;">
-        <div class="pdf-kpi-label">Entradas</div>
-        <div class="pdf-kpi-val txt-success">+<%= totaisMov.entradasQtd %></div>
-        <div class="pdf-kpi-sub"><%= totaisMov.entradasCount %> lançamento(s)</div>
-      </div>
-      <div class="pdf-kpi" style="border-top-color: #ef4444;">
-        <div class="pdf-kpi-label">Saídas / Trocas</div>
-        <div class="pdf-kpi-val txt-danger">-<%= totaisMov.saidasQtd + totaisMov.trocasQtd %></div>
-        <div class="pdf-kpi-sub"><%= totaisMov.saidasCount + totaisMov.trocasCount %> lançamento(s)</div>
-      </div>
-      <div class="pdf-kpi" style="border-top-color: #f59e0b;">
-        <div class="pdf-kpi-label">Cautelas Abertas</div>
-        <div class="pdf-kpi-val txt-warn"><%= totalEmprestimosPendentesGlobalQtd %> un.</div>
-        <div class="pdf-kpi-sub"><%= totalEmprestimosPendentesGlobalCount %> pendente(s)</div>
-      </div>
-      <div class="pdf-kpi" style="border-top-color: #8b5cf6;">
-        <div class="pdf-kpi-label">Alerta Estoque</div>
-        <div class="pdf-kpi-val"><%= kpisInventario.zerado + kpisInventario.baixo %></div>
-        <div class="pdf-kpi-sub"><%= kpisInventario.zerado %> zer. / <%= kpisInventario.baixo %> baix.</div>
-      </div>
+    <!-- Faixa de KPIs Contextuais (somente os pertinentes ao relatório gerado) -->
+    <% const qtdKpisPdf = Math.max(1, (kpisRelatorio || []).length); %>
+    <div class="pdf-kpi-row" style="grid-template-columns: repeat(<%= qtdKpisPdf %>, 1fr);">
+      <% (kpisRelatorio || []).forEach(k => { %>
+        <div class="pdf-kpi" style="border-top-color: <%= k.cor %>;">
+          <div class="pdf-kpi-label"><%= k.label %></div>
+          <div class="pdf-kpi-val" style="color: <%= k.corValor %>;">
+            <%= k.valor %><% if (k.unidade) { %> <span style="font-size: 0.72rem; font-weight: 600; color: #64748b;"><%= k.unidade %></span><% } %>
+          </div>
+          <div class="pdf-kpi-sub"><%= k.sub %></div>
+        </div>
+      <% }) %>
     </div>
 
     <% if (tipoRelatorio === 'geral') { %>
