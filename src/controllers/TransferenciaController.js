@@ -96,16 +96,19 @@ class TransferenciaController {
         totalUnidades: todas.filter(t => t.status !== 'CANCELADO').reduce((acc, t) => acc + (t.total_unidades || 0), 0)
       };
 
-      // Lista plana de almoxarifados disponíveis como destino
+      // Lista plana de almoxarifados disponíveis (rótulo limpo sem repetir "Almoxarifado Central")
       const almoxarifadosDestino = [];
       (obrasComAlmox || []).forEach(ob => {
-        (ob.almoxarifados || []).forEach(al => {
+        const alms = ob.almoxarifados || [];
+        alms.forEach(al => {
           almoxarifadosDestino.push({
             id: al.id,
             obra_id: ob.id,
             obra_nome: ob.nome,
+            cidade_uf: ob.cidade_uf || '',
+            responsavel: al.responsavel || ob.responsavel || '',
             nome: al.nome,
-            label: `${ob.nome} › ${al.nome}`
+            label: TransferenciaLote.formatarLabelLocal(ob.nome, al.nome, alms.length)
           });
         });
       });
@@ -171,7 +174,7 @@ class TransferenciaController {
         data_envio: req.body.data_envio,
         tipo_destino: req.body.tipo_destino || 'INTERNO',
         obra_origem_id: escopo.obra_id || padrao.obra_id,
-        almoxarifado_origem_id: escopo.almoxarifado_id || padrao.almoxarifado_id,
+        almoxarifado_origem_id: req.body.almoxarifado_origem_id || escopo.almoxarifado_id || padrao.almoxarifado_id,
         origem_nome: req.body.origem_nome || '',
         almoxarifado_destino_id: req.body.almoxarifado_destino_id || null,
         destino_nome: req.body.destino_nome || '',
@@ -208,6 +211,7 @@ class TransferenciaController {
         numero: req.body.numero,
         data_envio: req.body.data_envio,
         tipo_destino: req.body.tipo_destino,
+        almoxarifado_origem_id: req.body.almoxarifado_origem_id,
         almoxarifado_destino_id: req.body.almoxarifado_destino_id,
         destino_nome: req.body.destino_nome,
         responsavel_envio: req.body.responsavel_envio,

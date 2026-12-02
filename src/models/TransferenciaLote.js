@@ -90,14 +90,29 @@ class TransferenciaLote {
     return `${base}-${Date.now().toString().slice(-4)}`;
   }
 
+  static formatarLabelLocal(obraNome, almoxNome, totalAlmoxNaObra = 1) {
+    const ob = String(obraNome || '').trim();
+    const al = String(almoxNome || '').trim();
+    if (!al) return ob || 'Almoxarifado';
+    if (totalAlmoxNaObra <= 1) return ob || al;
+    if (al.toLowerCase() === 'almoxarifado central' && ob) return ob;
+    return ob ? `${ob} › ${al}` : al;
+  }
+
   static async _mapearObrasEAlmox() {
     const obras = await Obra.listarComAlmoxarifados({ incluirInativas: true });
     const obraMap = new Map();
     const almoxMap = new Map();
     (obras || []).forEach(o => {
       obraMap.set(String(o.id), o);
-      (o.almoxarifados || []).forEach(a => {
-        almoxMap.set(String(a.id), { ...a, obra_nome: o.nome, obra_id: o.id });
+      const alms = o.almoxarifados || [];
+      alms.forEach(a => {
+        almoxMap.set(String(a.id), {
+          ...a,
+          obra_nome: o.nome,
+          obra_id: o.id,
+          label_limpo: this.formatarLabelLocal(o.nome, a.nome, alms.length)
+        });
       });
     });
     return { obras: obras || [], obraMap, almoxMap };
@@ -198,10 +213,13 @@ class TransferenciaLote {
       const itens = itensPorTrf.get(String(h.id)) || [];
       const almOrigem = h.almoxarifado_origem_id ? almoxMap.get(String(h.almoxarifado_origem_id)) : null;
       const obraOrigem = h.obra_origem_id ? obraMap.get(String(h.obra_origem_id)) : null;
-      const origemLabel = h.origem_nome || (almOrigem ? `${almOrigem.obra_nome} › ${almOrigem.nome}` : (obraOrigem ? obraOrigem.nome : 'Almoxarifado'));
+      const almDest = h.almoxarifado_destino_id ? almoxMap.get(String(h.almoxarifado_destino_id)) : null;
+      const origemLabel = almOrigem ? almOrigem.label_limpo : (h.origem_nome || (obraOrigem ? obraOrigem.nome : 'Almoxarifado'));
+      const destinoLabel = almDest ? almDest.label_limpo : (h.destino_nome || '-');
 
       return {
         ...h,
+        destino_nome: destinoLabel,
         estoque_movimentado: Boolean(h.estoque_movimentado),
         estoque_destino_movimentado: Boolean(h.estoque_destino_movimentado),
         origem_exibicao: origemLabel,
@@ -293,12 +311,14 @@ class TransferenciaLote {
 
     const almOrigem = header.almoxarifado_origem_id ? almoxMap.get(String(header.almoxarifado_origem_id)) : null;
     const obraOrigem = header.obra_origem_id ? obraMap.get(String(header.obra_origem_id)) : null;
+    const almDest = header.almoxarifado_destino_id ? almoxMap.get(String(header.almoxarifado_destino_id)) : null;
 
     return {
       ...header,
+      destino_nome: almDest ? almDest.label_limpo : (header.destino_nome || '-'),
       estoque_movimentado: Boolean(header.estoque_movimentado),
       estoque_destino_movimentado: Boolean(header.estoque_destino_movimentado),
-      origem_exibicao: header.origem_nome || (almOrigem ? `${almOrigem.obra_nome} › ${almOrigem.nome}` : (obraOrigem ? obraOrigem.nome : 'Almoxarifado')),
+      origem_exibicao: almOrigem ? almOrigem.label_limpo : (header.origem_nome || (obraOrigem ? obraOrigem.nome : 'Almoxarifado')),
       itens: itensNorm,
       total_itens: itensNorm.length,
       total_unidades: itensNorm.reduce((acc, it) => acc + it.quantidade, 0),
@@ -324,12 +344,13 @@ class TransferenciaLote {
 
     const almoxOrigemId = dados.almoxarifado_origem_id ? parseInt(dados.almoxarifado_origem_id, 10) : padrao.almoxarifado_id;
     const almOrigemObj = almoxOrigemId ? almoxMap.get(String(almoxOrigemId)) : null;
-    const obraOrigemId = dados.obra_origem_id
-      ? parseInt(dados.obra_origem_id, 10)
-      : (almOrigemObj ? almOrigemObj.obra_id : padrao.obra_id);
+    const obraOrigemId = almOrigemObj
+      ? almOrigemObj.obra_id
+      : (dados.obra_origem_id ? parseInt(dados.obra_origem_id, 10) : padrao.obra_id);
     const obraOrigemObj = obraOrigemId ? obraMap.get(String(obraOrigemId)) : null;
-    const origemNome = String(dados.origem_nome || '').trim()
-      || (almOrigemObj ? `${almOrigemObj.obra_nome} › ${almOrigemObj.nome}` : (obraOrigemObj ? obraOrigemObj.nome : 'Almoxarifado'));
+    const origemNome = almOrigemObj
+      ? almOrigemObj.label_limpo
+      : (String(dados.origem_nome || '').trim() || (obraOrigemObj ? obraOrigemObj.nome : 'Almoxarifado'));
 
     let obraDestinoId = null;
     let almoxDestinoId = null;
@@ -338,17 +359,20 @@ class TransferenciaLote {
     if (tipoDestino === 'INTERNO') {
       almoxDestinoId = dados.almoxarifado_destino_id ? parseInt(dados.almoxarifado_destino_id, 10) : null;
       if (!almoxDestinoId) {
-        throw new Error('Selecione o canteiro / almoxarifado de destino ou mude o tipo para "Destino Externo".');
+        throw new Error('Selecione o canteiro / almoxarifado de destino.');
+      }
+      if (String(almoxDestinoId) === String(almoxOrigemId)) {
+        throw new Error('O almoxarifado de destino precisa ser diferente do almoxarifado de origem.');
       }
       const almDestObj = almoxMap.get(String(almoxDestinoId));
       if (!almDestObj) {
         throw new Error('Almoxarifado de destino não encontrado.');
       }
       obraDestinoId = almDestObj.obra_id;
-      destinoNome = `${almDestObj.obra_nome} › ${almDestObj.nome}`;
+      destinoNome = almDestObj.label_limpo;
     } else {
       if (!destinoNome) {
-        throw new Error('Informe o nome do destino externo (ex: Almoxarifado Central — Matriz).');
+        throw new Error('Informe o nome do destino.');
       }
     }
 
@@ -743,21 +767,36 @@ class TransferenciaLote {
     const { almoxMap } = await this._mapearObrasEAlmox();
     const tipoDestino = String(dados.tipo_destino || atual.tipo_destino || 'INTERNO').toUpperCase() === 'EXTERNO' ? 'EXTERNO' : 'INTERNO';
 
+    let obraOrigemId = atual.obra_origem_id;
+    let almoxOrigemId = atual.almoxarifado_origem_id;
+    let origemNome = atual.origem_nome;
     let obraDestinoId = atual.obra_destino_id;
     let almoxDestinoId = atual.almoxarifado_destino_id;
     let destinoNome = String(dados.destino_nome || atual.destino_nome || '').trim();
 
     if (!atual.estoque_movimentado) {
+      if (dados.almoxarifado_origem_id) {
+        const novoOrigId = parseInt(dados.almoxarifado_origem_id, 10);
+        const almOrigObj = almoxMap.get(String(novoOrigId));
+        if (almOrigObj) {
+          almoxOrigemId = novoOrigId;
+          obraOrigemId = almOrigObj.obra_id;
+          origemNome = almOrigObj.label_limpo;
+        }
+      }
       if (tipoDestino === 'INTERNO') {
         almoxDestinoId = dados.almoxarifado_destino_id ? parseInt(dados.almoxarifado_destino_id, 10) : null;
         const almDestObj = almoxDestinoId ? almoxMap.get(String(almoxDestinoId)) : null;
         if (!almDestObj) throw new Error('Selecione um almoxarifado de destino válido.');
+        if (String(almoxDestinoId) === String(almoxOrigemId)) {
+          throw new Error('O almoxarifado de destino precisa ser diferente do almoxarifado de origem.');
+        }
         obraDestinoId = almDestObj.obra_id;
-        destinoNome = `${almDestObj.obra_nome} › ${almDestObj.nome}`;
+        destinoNome = almDestObj.label_limpo;
       } else {
         obraDestinoId = null;
         almoxDestinoId = null;
-        if (!destinoNome) throw new Error('Informe o nome do destino externo.');
+        if (!destinoNome) throw new Error('Informe o nome do destino.');
       }
     }
 
@@ -769,6 +808,9 @@ class TransferenciaLote {
       numero: String(dados.numero || atual.numero).trim().toUpperCase(),
       data_envio: dados.data_envio || atual.data_envio,
       tipo_destino: atual.estoque_movimentado ? atual.tipo_destino : tipoDestino,
+      obra_origem_id: obraOrigemId,
+      almoxarifado_origem_id: almoxOrigemId,
+      origem_nome: origemNome,
       obra_destino_id: obraDestinoId,
       almoxarifado_destino_id: almoxDestinoId,
       destino_nome: destinoNome,
@@ -820,6 +862,9 @@ class TransferenciaLote {
         SET numero = @numero,
             data_envio = @data_envio,
             tipo_destino = @tipo_destino,
+            obra_origem_id = @obra_origem_id,
+            almoxarifado_origem_id = @almoxarifado_origem_id,
+            origem_nome = @origem_nome,
             obra_destino_id = @obra_destino_id,
             almoxarifado_destino_id = @almoxarifado_destino_id,
             destino_nome = @destino_nome,

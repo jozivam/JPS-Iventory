@@ -493,8 +493,8 @@
             </div>
 
             <div class="form-group" style="margin: 0;">
-              <label class="form-label">Origem</label>
-              <input type="text" name="origem_nome" id="trf-origem" class="form-control" value="<%= origemLabelAtiva %>">
+              <label class="form-label">Origem *</label>
+              <div id="cb-trf-origem-wrapper"></div>
             </div>
 
             <div class="form-group" style="margin: 0;">
@@ -504,16 +504,7 @@
                   <a href="/obras" style="font-size: 0.7rem; font-weight: 700; color: #0F766E; text-decoration: none;" title="Cadastrar nova obra ou almoxarifado">+ Novo</a>
                 <% } %>
               </label>
-              <select name="almoxarifado_destino_id" id="trf-destino-interno" class="form-control" required>
-                <option value="">Selecione o almoxarifado de destino...</option>
-                <% (almoxarifadosDestino || []).forEach(al => {
-                  const isMesmaOrigem = String(al.id) === String(almoxarifadoOrigemPadraoId) && !(typeof contextoObra !== 'undefined' && contextoObra && contextoObra.modoGlobal);
-                %>
-                  <option value="<%= al.id %>" <%= isMesmaOrigem ? 'disabled' : '' %>>
-                    <%= al.label %><%= isMesmaOrigem ? ' (Origem atual)' : '' %>
-                  </option>
-                <% }) %>
-              </select>
+              <div id="cb-trf-destino-wrapper"></div>
             </div>
 
             <div class="form-group" style="margin: 0;">
@@ -800,6 +791,8 @@
 <script>
   const TRF_LISTA = <%- JSON.stringify(transferencias || []) %>;
   const TRF_PRODUTOS = <%- JSON.stringify(produtos || []) %>;
+  const TRF_ALMOXARIFADOS = <%- JSON.stringify(almoxarifadosDestino || []) %>;
+  const TRF_ORIGEM_PADRAO_ID = <%- JSON.stringify(almoxarifadoOrigemPadraoId ? String(almoxarifadoOrigemPadraoId) : '') %>;
   const TRF_PROXIMO_NUM = <%- JSON.stringify(proximoNumero || '') %>;
   const TRF_HOJE_YMD = <%- JSON.stringify(hojeYMD || '') %>;
   const TRF_USUARIO_NOME = <%- JSON.stringify((usuarioLogado && usuarioLogado.nome) ? usuarioLogado.nome : '') %>;
@@ -810,6 +803,8 @@
   let itensTrfEmEdicao = [];
   let produtoSelTrf = null;
   let cbTrfProd = null;
+  let cbTrfOrigem = null;
+  let cbTrfDestino = null;
   let editandoTrfBloqueada = false;
 
   function escH(s) {
@@ -826,7 +821,47 @@
     return m ? `${m[3]}/${m[2]}/${m[1]}` : ymd;
   }
 
+  function inicializarComboboxLocaisTrf() {
+    if (!window.JpsSmartCombobox) return;
+    const itensLocais = TRF_ALMOXARIFADOS.map(al => ({
+      value: String(al.id),
+      label: al.label,
+      sublabel: [al.cidade_uf, al.responsavel ? ('Resp.: ' + al.responsavel) : ''].filter(Boolean).join(' • '),
+      searchText: `${al.label} ${al.obra_nome} ${al.nome} ${al.cidade_uf || ''} ${al.responsavel || ''}`,
+      meta: al
+    }));
+
+    if (!cbTrfOrigem && document.getElementById('cb-trf-origem-wrapper')) {
+      cbTrfOrigem = window.JpsSmartCombobox.create({
+        containerId: 'cb-trf-origem-wrapper',
+        inputName: 'almoxarifado_origem_id',
+        hiddenInputId: 'trf-origem-id',
+        placeholder: 'Digite para selecionar a origem...',
+        iconClass: 'fa-solid fa-warehouse',
+        height: '40px',
+        required: true,
+        emptyText: 'Nenhum almoxarifado encontrado.',
+        items: itensLocais
+      });
+    }
+
+    if (!cbTrfDestino && document.getElementById('cb-trf-destino-wrapper')) {
+      cbTrfDestino = window.JpsSmartCombobox.create({
+        containerId: 'cb-trf-destino-wrapper',
+        inputName: 'almoxarifado_destino_id',
+        hiddenInputId: 'trf-destino-id',
+        placeholder: 'Digite para selecionar o destino...',
+        iconClass: 'fa-solid fa-location-dot',
+        height: '40px',
+        required: true,
+        emptyText: 'Nenhum almoxarifado encontrado.',
+        items: itensLocais
+      });
+    }
+  }
+
   function inicializarComboboxTrf() {
+    inicializarComboboxLocaisTrf();
     if (cbTrfProd || !window.JpsSmartCombobox || !document.getElementById('cb-trf-produto-wrapper')) return;
     cbTrfProd = window.JpsSmartCombobox.create({
       containerId: 'cb-trf-produto-wrapper',
@@ -1023,11 +1058,12 @@
     document.getElementById('trf-numero').value = TRF_PROXIMO_NUM;
     document.getElementById('trf-data').value = TRF_HOJE_YMD;
     document.getElementById('trf-tipo-destino').value = 'INTERNO';
-    document.getElementById('trf-origem').value = TRF_ORIGEM_PADRAO;
-    const selDest = document.getElementById('trf-destino-interno');
-    selDest.value = '';
-    selDest.disabled = false;
-    selDest.required = true;
+    if (cbTrfOrigem) cbTrfOrigem.setValue(TRF_ORIGEM_PADRAO_ID, false);
+    if (cbTrfDestino) cbTrfDestino.setValue('', false);
+    const wrapOrig = document.getElementById('cb-trf-origem-wrapper');
+    const wrapDest = document.getElementById('cb-trf-destino-wrapper');
+    if (wrapOrig) wrapOrig.style.pointerEvents = '';
+    if (wrapDest) wrapDest.style.pointerEvents = '';
     document.getElementById('trf-resp-envio').value = TRF_USUARIO_NOME;
     document.getElementById('trf-resp-receb').value = '';
     document.getElementById('trf-motorista').value = '';
@@ -1060,11 +1096,12 @@
     document.getElementById('trf-numero').value = trf.numero || '';
     document.getElementById('trf-data').value = String(trf.data_envio || '').substring(0, 10);
     document.getElementById('trf-tipo-destino').value = trf.tipo_destino || 'INTERNO';
-    document.getElementById('trf-origem').value = trf.origem_exibicao || '';
-    const selDest = document.getElementById('trf-destino-interno');
-    selDest.value = trf.almoxarifado_destino_id ? String(trf.almoxarifado_destino_id) : '';
-    selDest.disabled = editandoTrfBloqueada;
-    selDest.required = !editandoTrfBloqueada;
+    if (cbTrfOrigem) cbTrfOrigem.setValue(trf.almoxarifado_origem_id ? String(trf.almoxarifado_origem_id) : TRF_ORIGEM_PADRAO_ID, false);
+    if (cbTrfDestino) cbTrfDestino.setValue(trf.almoxarifado_destino_id ? String(trf.almoxarifado_destino_id) : '', false);
+    const wrapOrig = document.getElementById('cb-trf-origem-wrapper');
+    const wrapDest = document.getElementById('cb-trf-destino-wrapper');
+    if (wrapOrig) wrapOrig.style.pointerEvents = editandoTrfBloqueada ? 'none' : '';
+    if (wrapDest) wrapDest.style.pointerEvents = editandoTrfBloqueada ? 'none' : '';
     document.getElementById('trf-resp-envio').value = trf.responsavel_envio || '';
     document.getElementById('trf-resp-receb').value = trf.responsavel_recebimento || '';
     document.getElementById('trf-motorista').value = trf.motorista || '';
@@ -1089,6 +1126,27 @@
 
   function submeterFormTrf(e) {
     if (!editandoTrfBloqueada) {
+      const origId = cbTrfOrigem ? cbTrfOrigem.getValue() : '';
+      const destId = cbTrfDestino ? cbTrfDestino.getValue() : '';
+      if (!origId) {
+        e.preventDefault();
+        alert('Selecione o almoxarifado de origem.');
+        if (cbTrfOrigem) cbTrfOrigem.focus();
+        return false;
+      }
+      if (!destId) {
+        e.preventDefault();
+        alert('Selecione o almoxarifado de destino.');
+        if (cbTrfDestino) cbTrfDestino.focus();
+        return false;
+      }
+      if (String(origId) === String(destId)) {
+        e.preventDefault();
+        alert('O almoxarifado de destino precisa ser diferente da origem.');
+        if (cbTrfDestino) cbTrfDestino.focus();
+        return false;
+      }
+
       const descPend = (document.getElementById('trf-add-desc')?.value || '').trim();
       if (descPend) adicionarItemTrf();
 
