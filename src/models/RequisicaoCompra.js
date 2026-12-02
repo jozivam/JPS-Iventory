@@ -1,5 +1,6 @@
 const db = require('../../config/database');
-const { supabase, isSupabase } = require('../../config/supabase');
+const { supabase } = require('../../config/supabase');
+const isSupabase = process.env.DB_DRIVER === 'supabase' || !!process.env.VERCEL || !db;
 const Obra = require('./Obra');
 
 function isTabelaAusenteError(err) {

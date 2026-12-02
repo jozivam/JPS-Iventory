@@ -731,15 +731,7 @@
     btnCancel.addEventListener('click', fecharModal);
     btnClose.addEventListener('click', fecharModal);
 
-    modal.addEventListener('click', (e) => {
-      if (e.target === modal) fecharModal();
-    });
-
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && modal.classList.contains('open')) {
-        fecharModal();
-      }
-    });
+    // Modal fecha exclusivamente pelos botões de saída (X / Cancelar) para não perder a assinatura desenhada.
 
     btnConfirm.addEventListener('click', () => {
       if (!state.temTraco) {

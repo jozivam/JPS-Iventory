@@ -79,14 +79,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
-  document.querySelectorAll('.modal-overlay').forEach(overlay => {
-    overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) {
-        overlay.classList.remove('active');
-        overlay.style.display = 'none';
-      }
-    });
-  });
+  // Modais fecham exclusivamente pelos botões explícitos (X, Cancelar, Fechar) para evitar perda acidental de dados.
 
   // 4. Modal de Confirmação de Exclusão Segura
   window.confirmarExclusao = (formId, itemNome) => {

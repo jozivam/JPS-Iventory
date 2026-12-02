@@ -1294,21 +1294,7 @@
     if (input) input.value = `${prefixo}-${num}`;
   }
 
-  // Fechamento de modais com clique fora ou tecla ESC
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      fecharModalDetalhesColaborador();
-      fecharModalFormColaborador();
-    }
-  });
-
-  document.querySelectorAll('.modal-overlay').forEach(overlay => {
-    overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) {
-        fecharModalSeguro(overlay.id);
-      }
-    });
-  });
+  // Modais fecham exclusivamente pelos botões de saída (X / Cancelar / Fechar) para evitar perda de dados.
 
   // =========================================================================
   // DROPDOWN INTELIGENTE DE BUSCA DE COLABORADORES
