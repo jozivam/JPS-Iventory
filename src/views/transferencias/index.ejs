@@ -102,8 +102,9 @@
   @media (max-width: 600px) {
     .trf-filters-grid,
     .trf-form-grid,
-    .trf-add-manual-grid {
-      grid-template-columns: 1fr;
+    .trf-add-manual-grid,
+    .trf-conf-meta-grid {
+      grid-template-columns: 1fr !important;
     }
   }
 </style>
@@ -142,7 +143,7 @@
 <div class="page-header-flex">
   <div class="page-title-wrap">
     <h2>Envios & Transferências em Lote</h2>
-    <p>Monte romaneios com múltiplos itens para envio ao <strong>Almoxarifado Central</strong> ou outros canteiros, com baixa automática de estoque e <strong>Romaneio Oficial em PDF</strong>.</p>
+    <p>Envie remessas com múltiplos itens entre almoxarifados. Os itens saem da origem ao despachar e <strong>só entram no estoque de destino após conferência e aceite</strong> no almoxarifado recebedor.</p>
   </div>
 
   <div class="page-actions-group">
@@ -153,6 +154,24 @@
     <% } %>
   </div>
 </div>
+
+<% if (kpis.aguardandoConferencia > 0) { %>
+  <div class="table-card" style="background: linear-gradient(135deg, #F0FDFA 0%, #CCFBF1 100%); border: 1.5px solid #14B8A6; padding: 0.95rem 1.25rem; margin-bottom: 1.2rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem;">
+    <div style="display: flex; align-items: center; gap: 0.8rem;">
+      <div style="width: 42px; height: 42px; border-radius: 10px; background: #0F766E; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; flex-shrink: 0;">
+        <i class="fa-solid fa-clipboard-check"></i>
+      </div>
+      <div>
+        <div style="font-weight: 800; color: #115E59; font-size: 0.95rem;">
+          Você tem <%= kpis.aguardandoConferencia %> remessa(s) aguardando conferência neste almoxarifado!
+        </div>
+        <div style="font-size: 0.8rem; color: #134E4A; margin-top: 2px;">
+          Clique em <strong>Conferir e Receber</strong> no romaneio abaixo para validar as quantidades, registrar eventuais divergências e dar entrada no estoque.
+        </div>
+      </div>
+    </div>
+  </div>
+<% } %>
 
 <!-- KPIs -->
 <div class="balcao-kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); margin-bottom: 1.25rem;">
@@ -171,13 +190,13 @@
   <div class="table-card" style="padding: 1rem 1.15rem; border-left: 4px solid #F59E0B;">
     <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted);">Em Trânsito</div>
     <div style="font-size: 1.45rem; font-weight: 800; color: #B45309; margin-top: 2px;"><%= kpis.emTransito %></div>
-    <div style="font-size: 0.74rem; color: var(--text-dim);">Enviados aguardando confirmação</div>
+    <div style="font-size: 0.74rem; color: var(--text-dim);"><%= kpis.aguardandoConferencia > 0 ? kpis.aguardandoConferencia + ' aguardando sua conferência' : 'Aguardando aceite no destino' %></div>
   </div>
 
   <div class="table-card" style="padding: 1rem 1.15rem; border-left: 4px solid #10B981;">
     <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted);">Recebidos</div>
     <div style="font-size: 1.45rem; font-weight: 800; color: #047857; margin-top: 2px;"><%= kpis.recebidos %></div>
-    <div style="font-size: 0.74rem; color: var(--text-dim);">Confirmados no destino</div>
+    <div style="font-size: 0.74rem; color: var(--text-dim);"><%= kpis.divergencias > 0 ? kpis.divergencias + ' com divergência registrada' : 'Conferidos e no estoque destino' %></div>
   </div>
 </div>
 
@@ -207,11 +226,12 @@
     </div>
 
     <div>
-      <label class="form-label" style="font-size: 0.74rem; margin-bottom: 0.25rem;">Tipo de Envio</label>
-      <select name="tipo_destino" class="form-control" style="height: 38px;">
-        <option value="TODOS" <%= filtros.tipo_destino === 'TODOS' ? 'selected' : '' %>>Todos</option>
-        <option value="INTERNO" <%= filtros.tipo_destino === 'INTERNO' ? 'selected' : '' %>>Entre Canteiros / Almox. do Sistema</option>
-        <option value="EXTERNO" <%= filtros.tipo_destino === 'EXTERNO' ? 'selected' : '' %>>Destino Externo (Central / Matriz)</option>
+      <label class="form-label" style="font-size: 0.74rem; margin-bottom: 0.25rem;">Almoxarifado de Destino</label>
+      <select name="almoxarifado_destino_id" class="form-control" style="height: 38px;">
+        <option value="">Todos os Destinos</option>
+        <% (almoxarifadosDestino || []).forEach(al => { %>
+          <option value="<%= al.id %>" <%= String(filtros.almoxarifado_destino_id || '') === String(al.id) ? 'selected' : '' %>><%= al.label %></option>
+        <% }) %>
       </select>
     </div>
 
@@ -312,15 +332,26 @@
                 <span class="badge" style="background: <%= st.bg %>; color: <%= st.color %>; border: 1px solid <%= st.border %>; font-weight: 700; font-size: 0.72rem; white-space: nowrap;">
                   <i class="fa-solid <%= st.icon %>"></i> <%= st.label %>
                 </span>
-                <div style="font-size: 0.69rem; margin-top: 4px; font-weight: 700; color: <%= t.estoque_movimentado ? '#047857' : '#B45309' %>;">
-                  <%= t.estoque_movimentado ? '✓ Estoque movimentado' : '⏳ Aguardando baixa' %>
+                <div style="font-size: 0.69rem; margin-top: 4px; font-weight: 700; color: <%= t.estoque_destino_movimentado ? '#047857' : (t.estoque_movimentado ? '#B45309' : '#64748B') %>;">
+                  <% if (t.estoque_destino_movimentado) { %>
+                    ✓ Entrada confirmada no destino
+                  <% } else if (t.estoque_movimentado) { %>
+                    🚚 Saiu da origem • Aguard. aceite
+                  <% } else { %>
+                    ⏳ Rascunho (sem baixa)
+                  <% } %>
                 </div>
               </td>
 
               <td style="text-align: right; white-space: nowrap;">
+                <% if (t.podeReceber && usuarioLogado && ['ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'].includes(usuarioLogado.nivel_acesso)) { %>
+                  <button type="button" class="btn btn-sm" onclick="abrirModalConferenciaTrf(<%= t.id %>)" title="Conferir itens e dar entrada no estoque deste almoxarifado" style="background: #059669; color: #fff; border: none; padding: 0.34rem 0.62rem; font-weight: 700;">
+                    <i class="fa-solid fa-clipboard-check"></i> Conferir e Receber
+                  </button>
+                <% } %>
                 <% if (!t.estoque_movimentado && t.status !== 'CANCELADO' && usuarioLogado && ['ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'].includes(usuarioLogado.nivel_acesso)) { %>
-                  <form action="/transferencias/<%= t.id %>/efetivar" method="POST" style="display: inline;" onsubmit="return confirm('Despachar o romaneio <%= t.numero %> e baixar/transferir todos os <%= t.total_itens %> item(ns) no estoque agora?');">
-                    <button type="submit" class="btn btn-sm" title="Despachar e movimentar estoque agora" style="background: #0F766E; color: #fff; border: none; padding: 0.32rem 0.55rem; font-weight: 700;">
+                  <form action="/transferencias/<%= t.id %>/efetivar" method="POST" style="display: inline;" onsubmit="return confirm('Despachar o romaneio <%= t.numero %>? Os <%= t.total_itens %> item(ns) darão SAÍDA na origem e ficarão EM TRÂNSITO aguardando conferência no destino.');">
+                    <button type="submit" class="btn btn-sm" title="Despachar (dar saída na origem e colocar em trânsito)" style="background: #0F766E; color: #fff; border: none; padding: 0.32rem 0.55rem; font-weight: 700;">
                       <i class="fa-solid fa-bolt"></i> Despachar
                     </button>
                   </form>
@@ -390,6 +421,11 @@
           </div>
 
           <div style="display: flex; flex-wrap: wrap; gap: 0.4rem;">
+            <% if (t.podeReceber && usuarioLogado && ['ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'].includes(usuarioLogado.nivel_acesso)) { %>
+              <button type="button" class="btn btn-sm" style="flex: 1 1 100%; background: #059669; color: #fff; border: none; font-weight: 700; justify-content: center;" onclick="abrirModalConferenciaTrf(<%= t.id %>)">
+                <i class="fa-solid fa-clipboard-check"></i> Conferir e Receber no Estoque
+              </button>
+            <% } %>
             <button type="button" class="btn btn-outline btn-sm" style="flex: 1;" onclick="abrirModalDetalhesTrf(<%= t.id %>)">
               <i class="fa-solid fa-eye"></i> Detalhes
             </button>
@@ -433,6 +469,7 @@
       <input type="hidden" name="itens_json" id="trf-itens-json" value="[]">
       <input type="hidden" name="efetivar_estoque" id="trf-efetivar-estoque" value="1">
       <input type="hidden" name="abrir_pdf" id="trf-abrir-pdf" value="0">
+      <input type="hidden" name="tipo_destino" id="trf-tipo-destino" value="INTERNO">
 
       <div class="modal-body" style="display: flex; flex-direction: column; gap: 1rem;">
         <div id="aviso-trf-ja-movimentada" style="display: none; padding: 0.65rem 0.9rem; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px; font-size: 0.8rem; color: #92400E;">
@@ -456,33 +493,27 @@
             </div>
 
             <div class="form-group" style="margin: 0;">
-              <label class="form-label">Tipo de Destino *</label>
-              <select name="tipo_destino" id="trf-tipo-destino" class="form-control" onchange="alternarTipoDestinoTrf()">
-                <option value="EXTERNO">Destino Externo (Almox. Central / Matriz / Manut.)</option>
-                <option value="INTERNO">Canteiro / Almoxarifado Cadastrado no Sistema</option>
-              </select>
-            </div>
-
-            <div class="form-group" style="margin: 0;">
               <label class="form-label">Origem</label>
               <input type="text" name="origem_nome" id="trf-origem" class="form-control" value="<%= origemLabelAtiva %>">
             </div>
 
-            <div class="form-group" id="box-destino-interno" style="margin: 0; display: none;">
-              <label class="form-label">Almoxarifado de Destino (Sistema) *</label>
-              <select name="almoxarifado_destino_id" id="trf-destino-interno" class="form-control">
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label" style="display: flex; justify-content: space-between; align-items: center; gap: 0.35rem;">
+                <span>Almoxarifado de Destino *</span>
+                <% if (usuarioLogado && usuarioLogado.nivel_acesso === 'ADMIN') { %>
+                  <a href="/obras" style="font-size: 0.7rem; font-weight: 700; color: #0F766E; text-decoration: none;" title="Cadastrar nova obra ou almoxarifado">+ Novo</a>
+                <% } %>
+              </label>
+              <select name="almoxarifado_destino_id" id="trf-destino-interno" class="form-control" required>
                 <option value="">Selecione o almoxarifado de destino...</option>
-                <% (almoxarifadosDestino || []).forEach(al => { %>
-                  <option value="<%= al.id %>" <%= String(al.id) === String(almoxarifadoOrigemPadraoId) ? 'data-mesma-origem="1"' : '' %>>
-                    <%= al.label %>
+                <% (almoxarifadosDestino || []).forEach(al => {
+                  const isMesmaOrigem = String(al.id) === String(almoxarifadoOrigemPadraoId) && !(typeof contextoObra !== 'undefined' && contextoObra && contextoObra.modoGlobal);
+                %>
+                  <option value="<%= al.id %>" <%= isMesmaOrigem ? 'disabled' : '' %>>
+                    <%= al.label %><%= isMesmaOrigem ? ' (Origem atual)' : '' %>
                   </option>
                 <% }) %>
               </select>
-            </div>
-
-            <div class="form-group" id="box-destino-externo" style="margin: 0;">
-              <label class="form-label">Nome do Destino *</label>
-              <input type="text" name="destino_nome" id="trf-destino-externo" class="form-control" placeholder="Ex: Almoxarifado Central — Matriz">
             </div>
 
             <div class="form-group" style="margin: 0;">
@@ -624,6 +655,8 @@
     <div class="modal-body" style="display: flex; flex-direction: column; gap: 1rem;">
       <div id="det-trf-cabecalho" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.6rem; background: #F8FAFC; padding: 0.85rem; border-radius: 10px; border: 1px solid var(--border-color); font-size: 0.82rem;"></div>
 
+      <div id="det-trf-banner-conferencia" style="display: none;"></div>
+
       <div>
         <div style="font-size: 0.78rem; font-weight: 800; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.45rem;">
           Relação de Itens da Carga
@@ -636,8 +669,9 @@
                 <th>Descrição do Material / Ferramenta</th>
                 <th>TAG / Pat.</th>
                 <th style="text-align: center;">Condição</th>
-                <th style="text-align: center;">Quantidade</th>
-                <th>Observação</th>
+                <th style="text-align: center;">Enviado</th>
+                <th style="text-align: center;">Recebido</th>
+                <th>Observação / Conferência</th>
               </tr>
             </thead>
             <tbody id="det-trf-itens-tbody"></tbody>
@@ -646,21 +680,13 @@
       </div>
 
       <% if (usuarioLogado && ['ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'].includes(usuarioLogado.nivel_acesso)) { %>
-        <form id="form-status-trf" method="POST" style="background: #F0FDFA; border: 1px solid #99F6E4; border-radius: 10px; padding: 0.9rem; margin: 0;">
-          <div style="font-size: 0.78rem; font-weight: 800; color: #115E59; margin-bottom: 0.55rem;">
-            <i class="fa-solid fa-clipboard-check"></i> Acompanhamento / Confirmação de Recebimento
+        <form id="form-status-trf" method="POST" style="background: #F8FAFC; border: 1px solid var(--border-color); border-radius: 10px; padding: 0.9rem; margin: 0;">
+          <div style="font-size: 0.78rem; font-weight: 800; color: var(--text-main); margin-bottom: 0.55rem;">
+            <i class="fa-solid fa-truck"></i> Dados de Transporte & Acompanhamento
           </div>
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.6rem;">
             <div>
-              <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Status</label>
-              <select name="status" id="det-trf-status" class="form-control" style="height: 36px;">
-                <% Object.entries(statusMeta).forEach(([k, info]) => { %>
-                  <option value="<%= k %>"><%= info.label %></option>
-                <% }) %>
-              </select>
-            </div>
-            <div>
-              <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Recebedor no Destino</label>
+              <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Recebedor Previsto</label>
               <input type="text" name="responsavel_recebimento" id="det-trf-receb" class="form-control" style="height: 36px;">
             </div>
             <div>
@@ -668,14 +694,14 @@
               <input type="text" name="motorista" id="det-trf-motorista" class="form-control" style="height: 36px;">
             </div>
             <div>
-              <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Placa / NF</label>
+              <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Nota Fiscal / Guia</label>
               <input type="text" name="nota_fiscal" id="det-trf-nf" class="form-control" style="height: 36px;" placeholder="Nota Fiscal">
             </div>
           </div>
           <div style="margin-top: 0.55rem; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
-            <input type="text" name="observacoes" id="det-trf-obs" class="form-control" style="height: 36px; flex: 1; min-width: 220px;" placeholder="Observações de recebimento / transporte...">
-            <button type="submit" class="btn btn-primary btn-sm" style="height: 36px; background: #0F766E; border-color: #0F766E;">
-              <i class="fa-solid fa-check"></i> Salvar Atualização
+            <input type="text" name="observacoes" id="det-trf-obs" class="form-control" style="height: 36px; flex: 1; min-width: 220px;" placeholder="Observações de transporte...">
+            <button type="submit" class="btn btn-outline btn-sm" style="height: 36px;">
+              <i class="fa-solid fa-floppy-disk"></i> Salvar Dados
             </button>
           </div>
         </form>
@@ -685,6 +711,9 @@
     <div class="modal-footer" style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
       <button type="button" class="btn btn-secondary" onclick="window.fecharModal('modal-detalhes-trf')">Fechar</button>
       <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
+        <button type="button" class="btn btn-primary btn-sm" id="det-trf-btn-conferir" style="display: none; background: #059669; border-color: #059669;">
+          <i class="fa-solid fa-clipboard-check"></i> Conferir e Receber
+        </button>
         <button type="button" class="btn btn-outline btn-sm" id="det-trf-btn-copiar">
           <i class="fa-regular fa-envelope"></i> Copiar Resumo
         </button>
@@ -696,6 +725,75 @@
         </a>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- MODAL 3: CONFERÊNCIA E ACEITE NO ALMOXARIFADO DE DESTINO                  -->
+<!-- ========================================================================= -->
+<div class="modal-overlay" id="modal-conferencia-trf">
+  <div class="modal-container" style="max-width: 960px; width: 96%;">
+    <div class="modal-header">
+      <h3 id="conf-trf-titulo" style="margin: 0; font-size: 1.08rem; color: var(--text-main); display: flex; align-items: center; gap: 0.5rem;">
+        <i class="fa-solid fa-clipboard-check" style="color: #059669;"></i> Conferência e Recebimento no Estoque
+      </h3>
+      <button type="button" class="btn btn-secondary btn-icon" onclick="window.fecharModal('modal-conferencia-trf')">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <form id="form-conferencia-trf" method="POST" onsubmit="return submeterConferenciaTrf(event)">
+      <input type="hidden" name="itens_conferencia_json" id="conf-trf-itens-json" value="[]">
+
+      <div class="modal-body" style="display: flex; flex-direction: column; gap: 0.95rem;">
+        <div id="conf-trf-resumo-topo" style="background: #F0FDFA; border: 1px solid #99F6E4; border-radius: 9px; padding: 0.75rem 0.95rem; font-size: 0.82rem; color: #115E59; display: flex; flex-wrap: wrap; gap: 0.75rem; justify-content: space-between; align-items: center;"></div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+          <div style="font-size: 0.78rem; font-weight: 800; text-transform: uppercase; color: #047857;">
+            Confira cada item recebido (ajuste a quantidade ou anote divergências se não bater)
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="marcarTudoConformeTrf()" style="border-color: #10B981; color: #047857; font-size: 0.75rem; font-weight: 700;">
+            <i class="fa-solid fa-check-double"></i> Marcar Tudo Conforme
+          </button>
+        </div>
+
+        <div class="table-responsive" style="border: 1px solid var(--border-color); border-radius: 9px;">
+          <table class="trf-itens-table">
+            <thead>
+              <tr>
+                <th style="width: 95px;">SKU / Cód.</th>
+                <th>Descrição do Material / Ferramenta</th>
+                <th style="width: 105px;">TAG / Pat.</th>
+                <th style="width: 82px; text-align: center;">Enviado</th>
+                <th style="width: 96px; text-align: center;">Recebido *</th>
+                <th style="width: 220px;">Observação / Divergência</th>
+              </tr>
+            </thead>
+            <tbody id="conf-trf-itens-tbody"></tbody>
+          </table>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 0.75rem;" class="trf-conf-meta-grid">
+          <div class="form-group" style="margin: 0;">
+            <label class="form-label">Conferido por *</label>
+            <input type="text" name="conferido_por" id="conf-trf-responsavel" class="form-control" required>
+          </div>
+          <div class="form-group" style="margin: 0;">
+            <label class="form-label">Observações Gerais do Recebimento (se houver divergência ou avaria)</label>
+            <input type="text" name="observacao_recebimento" id="conf-trf-obs-geral" class="form-control" placeholder="Ex: Conferido na presença do motorista, falta 1 volume...">
+          </div>
+        </div>
+
+        <div id="conf-trf-status-live" style="padding: 0.7rem 0.9rem; border-radius: 8px; font-size: 0.82rem; font-weight: 600;"></div>
+      </div>
+
+      <div class="modal-footer" style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
+        <button type="button" class="btn btn-secondary" onclick="window.fecharModal('modal-conferencia-trf')">Cancelar</button>
+        <button type="submit" class="btn btn-primary" style="background: #059669; border-color: #059669; font-weight: 700;">
+          <i class="fa-solid fa-circle-check"></i> Confirmar Recebimento e Dar Entrada no Estoque
+        </button>
+      </div>
+    </form>
   </div>
 </div>
 
@@ -726,26 +824,6 @@
     if (!ymd) return '-';
     const m = String(ymd).match(/^(\d{4})-(\d{2})-(\d{2})/);
     return m ? `${m[3]}/${m[2]}/${m[1]}` : ymd;
-  }
-
-  function alternarTipoDestinoTrf() {
-    const tipo = document.getElementById('trf-tipo-destino').value;
-    const boxInt = document.getElementById('box-destino-interno');
-    const boxExt = document.getElementById('box-destino-externo');
-    const selInt = document.getElementById('trf-destino-interno');
-    const inpExt = document.getElementById('trf-destino-externo');
-
-    if (tipo === 'INTERNO') {
-      boxInt.style.display = 'block';
-      boxExt.style.display = 'none';
-      selInt.required = !editandoTrfBloqueada;
-      inpExt.required = false;
-    } else {
-      boxInt.style.display = 'none';
-      boxExt.style.display = 'block';
-      selInt.required = false;
-      inpExt.required = !editandoTrfBloqueada;
-    }
   }
 
   function inicializarComboboxTrf() {
@@ -944,11 +1022,12 @@
 
     document.getElementById('trf-numero').value = TRF_PROXIMO_NUM;
     document.getElementById('trf-data').value = TRF_HOJE_YMD;
-    document.getElementById('trf-tipo-destino').value = 'EXTERNO';
-    document.getElementById('trf-tipo-destino').disabled = false;
+    document.getElementById('trf-tipo-destino').value = 'INTERNO';
     document.getElementById('trf-origem').value = TRF_ORIGEM_PADRAO;
-    document.getElementById('trf-destino-interno').value = '';
-    document.getElementById('trf-destino-externo').value = 'Almoxarifado Central';
+    const selDest = document.getElementById('trf-destino-interno');
+    selDest.value = '';
+    selDest.disabled = false;
+    selDest.required = true;
     document.getElementById('trf-resp-envio').value = TRF_USUARIO_NOME;
     document.getElementById('trf-resp-receb').value = '';
     document.getElementById('trf-motorista').value = '';
@@ -956,7 +1035,6 @@
     document.getElementById('trf-nf').value = '';
     document.getElementById('trf-observacoes').value = '';
 
-    alternarTipoDestinoTrf();
     itensTrfEmEdicao = [];
     renderTabelaItensTrf();
     window.abrirModal('modal-form-trf');
@@ -981,11 +1059,12 @@
 
     document.getElementById('trf-numero').value = trf.numero || '';
     document.getElementById('trf-data').value = String(trf.data_envio || '').substring(0, 10);
-    document.getElementById('trf-tipo-destino').value = trf.tipo_destino || 'EXTERNO';
-    document.getElementById('trf-tipo-destino').disabled = editandoTrfBloqueada;
+    document.getElementById('trf-tipo-destino').value = trf.tipo_destino || 'INTERNO';
     document.getElementById('trf-origem').value = trf.origem_exibicao || '';
-    document.getElementById('trf-destino-interno').value = trf.almoxarifado_destino_id ? String(trf.almoxarifado_destino_id) : '';
-    document.getElementById('trf-destino-externo').value = trf.destino_nome || '';
+    const selDest = document.getElementById('trf-destino-interno');
+    selDest.value = trf.almoxarifado_destino_id ? String(trf.almoxarifado_destino_id) : '';
+    selDest.disabled = editandoTrfBloqueada;
+    selDest.required = !editandoTrfBloqueada;
     document.getElementById('trf-resp-envio').value = trf.responsavel_envio || '';
     document.getElementById('trf-resp-receb').value = trf.responsavel_recebimento || '';
     document.getElementById('trf-motorista').value = trf.motorista || '';
@@ -993,7 +1072,6 @@
     document.getElementById('trf-nf').value = trf.nota_fiscal || '';
     document.getElementById('trf-observacoes').value = trf.observacoes || '';
 
-    alternarTipoDestinoTrf();
     itensTrfEmEdicao = (trf.itens || []).map(it => ({
       produto_id: it.produto_id || null,
       codigo_item: it.codigo_item || '',
@@ -1033,42 +1111,94 @@
     if (!trf) return;
 
     const st = TRF_STATUS_META[trf.status] || { label: trf.status };
+    const jaConf = Boolean(trf.estoque_destino_movimentado);
     document.getElementById('det-trf-titulo').innerHTML = `
       <i class="fa-solid fa-truck-fast" style="color: #0F766E;"></i>
       Romaneio <span style="font-family: var(--font-mono); color: #0F766E;">${escH(trf.numero)}</span>
     `;
+
+    const estLabel = jaConf
+      ? '✓ Entrada confirmada no destino'
+      : (trf.estoque_movimentado ? '🚚 Em trânsito (aguard. conferência)' : '⏳ Rascunho');
 
     document.getElementById('det-trf-cabecalho').innerHTML = `
       <div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Data do Envio</span><strong>${fmtDBR(trf.data_envio)}</strong></div>
       <div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Origem</span><strong>${escH(trf.origem_exibicao)}</strong></div>
       <div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Destino</span><strong>${escH(trf.destino_nome)}</strong></div>
       <div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Responsável Envio</span><strong>${escH(trf.responsavel_envio)}</strong></div>
-      <div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Recebedor</span><strong>${escH(trf.responsavel_recebimento || '-')}</strong></div>
-      <div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Status / Estoque</span><strong>${escH(st.label)} • ${trf.estoque_movimentado ? '✓ Baixado' : 'Sem baixa'}</strong></div>
+      <div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">${jaConf ? 'Conferido por' : 'Recebedor'}</span><strong>${escH(trf.conferido_por || trf.responsavel_recebimento || '-')}</strong></div>
+      <div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Status / Estoque</span><strong>${escH(st.label)} • ${estLabel}</strong></div>
       ${trf.motorista ? `<div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Motorista</span><strong>${escH(trf.motorista)}</strong></div>` : ''}
       ${trf.veiculo_placa ? `<div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Veículo / Placa</span><strong style="font-family:var(--font-mono);">${escH(trf.veiculo_placa)}</strong></div>` : ''}
       ${trf.nota_fiscal ? `<div><span style="color:var(--text-muted);font-size:0.72rem;display:block;">Nota Fiscal</span><strong style="font-family:var(--font-mono);">${escH(trf.nota_fiscal)}</strong></div>` : ''}
     `;
 
-    document.getElementById('det-trf-itens-tbody').innerHTML = (trf.itens || []).map(it => `
-      <tr>
-        <td style="font-family: var(--font-mono); font-weight: 700;">${escH(it.codigo_item || '-')}</td>
-        <td style="font-weight: 600;">${escH(it.descricao)}</td>
-        <td style="font-family: var(--font-mono); font-size: 0.76rem;">${escH(it.tag_patrimonio || '-')}</td>
-        <td style="text-align: center;">${escH(TRF_COND_LABELS[it.condicao] || it.condicao || 'Bom')}</td>
-        <td style="text-align: center; font-weight: 800; color: #0F766E;">${it.quantidade} ${escH(it.unidade || 'UN')}</td>
-        <td style="color: var(--text-muted);">${escH(it.observacao || '-')}</td>
-      </tr>
-    `).join('');
+    const bannerConf = document.getElementById('det-trf-banner-conferencia');
+    if (jaConf) {
+      const isDiv = trf.status === 'RECEBIDO_COM_DIVERGENCIA';
+      bannerConf.style.display = 'block';
+      bannerConf.innerHTML = `
+        <div style="padding: 0.75rem 0.95rem; border-radius: 9px; font-size: 0.82rem; background: ${isDiv ? '#FFF7ED' : '#ECFDF5'}; border: 1px solid ${isDiv ? '#FDBA74' : '#A7F3D0'}; color: ${isDiv ? '#9A3412' : '#065F46'};">
+          <strong>${isDiv ? '⚠️ Recebido com Divergência' : '✅ Recebido e Conferido sem Divergências'}</strong>
+          — Conferido por <strong>${escH(trf.conferido_por || trf.responsavel_recebimento || '-')}</strong> (${trf.total_unidades_recebidas} de ${trf.total_unidades} un. deram entrada no estoque).
+          ${trf.observacao_recebimento ? `<div style="margin-top: 4px;"><strong>Obs. Conferência:</strong> ${escH(trf.observacao_recebimento)}</div>` : ''}
+        </div>
+      `;
+    } else if (trf.estoque_movimentado && trf.status === 'EM_TRANSITO') {
+      bannerConf.style.display = 'block';
+      bannerConf.innerHTML = trf.podeReceber
+        ? `<div style="padding: 0.75rem 0.95rem; border-radius: 9px; font-size: 0.82rem; background: #F0FDFA; border: 1px solid #5EEAD4; color: #115E59;">
+            <strong>📥 Remessa aguardando sua conferência!</strong> Clique em <strong>Conferir e Receber</strong> abaixo para validar os itens e dar entrada no estoque deste almoxarifado.
+          </div>`
+        : `<div style="padding: 0.75rem 0.95rem; border-radius: 9px; font-size: 0.82rem; background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E;">
+            <strong>🚚 Em Trânsito:</strong> Os itens já saíram da origem e aguardam conferência. Para aceitar e dar entrada no estoque, selecione <strong>${escH(trf.destino_nome)}</strong> no seletor do topo da tela.
+          </div>`;
+    } else {
+      bannerConf.style.display = 'none';
+      bannerConf.innerHTML = '';
+    }
+
+    document.getElementById('det-trf-itens-tbody').innerHTML = (trf.itens || []).map(it => {
+      const rec = (it.quantidade_recebida !== null && it.quantidade_recebida !== undefined) ? Number(it.quantidade_recebida) : null;
+      const div = jaConf && rec !== null && rec !== Number(it.quantidade);
+      return `
+        <tr style="${div ? 'background: #FFF7ED;' : ''}">
+          <td style="font-family: var(--font-mono); font-weight: 700;">${escH(it.codigo_item || '-')}</td>
+          <td style="font-weight: 600;">${escH(it.descricao)}</td>
+          <td style="font-family: var(--font-mono); font-size: 0.76rem;">${escH(it.tag_patrimonio || '-')}</td>
+          <td style="text-align: center;">${escH(TRF_COND_LABELS[it.condicao] || it.condicao || 'Bom')}</td>
+          <td style="text-align: center; font-weight: 800; color: #0F766E;">${it.quantidade} ${escH(it.unidade || 'UN')}</td>
+          <td style="text-align: center; font-weight: 800; color: ${div ? '#C2410C' : (jaConf ? '#047857' : 'var(--text-dim)')};">
+            ${rec !== null ? `${rec} ${escH(it.unidade || 'UN')}` : '—'}
+          </td>
+          <td style="color: var(--text-muted);">
+            ${escH(it.observacao || '')}
+            ${it.observacao_recebimento ? `<div style="color:#C2410C;font-weight:700;font-size:0.76rem;">Conferência: ${escH(it.observacao_recebimento)}</div>` : (!it.observacao ? '-' : '')}
+          </td>
+        </tr>
+      `;
+    }).join('');
 
     const formSt = document.getElementById('form-status-trf');
     if (formSt) {
       formSt.action = `/transferencias/${trf.id}/status`;
-      document.getElementById('det-trf-status').value = trf.status || 'EM_TRANSITO';
       document.getElementById('det-trf-receb').value = trf.responsavel_recebimento || '';
       document.getElementById('det-trf-motorista').value = trf.motorista || '';
       document.getElementById('det-trf-nf').value = trf.nota_fiscal || '';
       document.getElementById('det-trf-obs').value = trf.observacoes || '';
+    }
+
+    const btnConf = document.getElementById('det-trf-btn-conferir');
+    if (btnConf) {
+      if (trf.podeReceber) {
+        btnConf.style.display = 'inline-flex';
+        btnConf.onclick = () => {
+          window.fecharModal('modal-detalhes-trf');
+          abrirModalConferenciaTrf(trf.id);
+        };
+      } else {
+        btnConf.style.display = 'none';
+      }
     }
 
     document.getElementById('det-trf-btn-pdf').href = `/transferencias/${trf.id}/pdf?auto_print=1`;
@@ -1076,6 +1206,131 @@
     document.getElementById('det-trf-btn-copiar').onclick = () => copiarResumoTrf(trf.id);
 
     window.abrirModal('modal-detalhes-trf');
+  }
+
+  let itensConferenciaAtual = [];
+
+  function abrirModalConferenciaTrf(id) {
+    const trf = TRF_LISTA.find(t => String(t.id) === String(id));
+    if (!trf) return;
+
+    const form = document.getElementById('form-conferencia-trf');
+    form.action = `/transferencias/${trf.id}/receber`;
+    document.getElementById('conf-trf-titulo').innerHTML = `
+      <i class="fa-solid fa-clipboard-check" style="color: #059669;"></i>
+      Conferência de Recebimento — <span style="font-family: var(--font-mono); color: #0F766E;">${escH(trf.numero)}</span>
+    `;
+    document.getElementById('conf-trf-resumo-topo').innerHTML = `
+      <div><strong>Origem:</strong> ${escH(trf.origem_exibicao)} &nbsp;→&nbsp; <strong>Destino:</strong> ${escH(trf.destino_nome)}</div>
+      <div><strong>Enviado em:</strong> ${fmtDBR(trf.data_envio)} • <strong>${trf.total_itens} item(ns)</strong> (${trf.total_unidades} un.)</div>
+    `;
+    document.getElementById('conf-trf-responsavel').value = TRF_USUARIO_NOME;
+    document.getElementById('conf-trf-obs-geral').value = '';
+
+    itensConferenciaAtual = (trf.itens || []).map(it => ({
+      item_id: it.id,
+      codigo_item: it.codigo_item || '',
+      descricao: it.descricao || '',
+      tag_patrimonio: it.tag_patrimonio || '',
+      unidade: it.unidade || 'UN',
+      quantidade_enviada: Number(it.quantidade || 0),
+      quantidade_recebida: Number(it.quantidade || 0),
+      observacao_recebimento: ''
+    }));
+
+    renderTabelaConferenciaTrf();
+    window.abrirModal('modal-conferencia-trf');
+  }
+
+  function renderTabelaConferenciaTrf() {
+    const tbody = document.getElementById('conf-trf-itens-tbody');
+    if (!tbody) return;
+
+    tbody.innerHTML = itensConferenciaAtual.map((it, idx) => {
+      const div = it.quantidade_recebida !== it.quantidade_enviada || (it.observacao_recebimento || '').trim().length > 0;
+      return `
+        <tr id="conf-row-${idx}" style="${div ? 'background: #FFF7ED;' : ''}">
+          <td style="font-family: var(--font-mono); font-weight: 700;">${escH(it.codigo_item || '-')}</td>
+          <td style="font-weight: 600;">${escH(it.descricao)}</td>
+          <td style="font-family: var(--font-mono); font-size: 0.76rem;">${escH(it.tag_patrimonio || '-')}</td>
+          <td style="text-align: center; font-weight: 700; color: var(--text-muted);">${it.quantidade_enviada} ${escH(it.unidade)}</td>
+          <td>
+            <input
+              type="number"
+              class="inline-edit"
+              style="text-align: center; font-weight: 800; color: ${div ? '#C2410C' : '#047857'}; border-color: ${div ? '#FB923C' : 'var(--border-color)'};"
+              min="0"
+              step="1"
+              value="${it.quantidade_recebida}"
+              oninput="atualizarItemConferenciaTrf(${idx}, 'quantidade_recebida', this.value)"
+            >
+          </td>
+          <td>
+            <input
+              type="text"
+              class="inline-edit"
+              value="${escH(it.observacao_recebimento)}"
+              placeholder="OK ou descreva divergência..."
+              oninput="atualizarItemConferenciaTrf(${idx}, 'observacao_recebimento', this.value)"
+            >
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    atualizarResumoConferenciaTrf();
+  }
+
+  function atualizarItemConferenciaTrf(idx, campo, valor) {
+    if (!itensConferenciaAtual[idx]) return;
+    if (campo === 'quantidade_recebida') {
+      itensConferenciaAtual[idx].quantidade_recebida = Math.max(0, parseInt(valor, 10) || 0);
+    } else {
+      itensConferenciaAtual[idx].observacao_recebimento = valor;
+    }
+    const it = itensConferenciaAtual[idx];
+    const div = it.quantidade_recebida !== it.quantidade_enviada || (it.observacao_recebimento || '').trim().length > 0;
+    const row = document.getElementById(`conf-row-${idx}`);
+    if (row) row.style.background = div ? '#FFF7ED' : '';
+    atualizarResumoConferenciaTrf();
+  }
+
+  function marcarTudoConformeTrf() {
+    itensConferenciaAtual.forEach(it => {
+      it.quantidade_recebida = it.quantidade_enviada;
+      it.observacao_recebimento = '';
+    });
+    renderTabelaConferenciaTrf();
+  }
+
+  function atualizarResumoConferenciaTrf() {
+    const box = document.getElementById('conf-trf-status-live');
+    if (!box) return;
+    const totalEnv = itensConferenciaAtual.reduce((a, it) => a + it.quantidade_enviada, 0);
+    const totalRec = itensConferenciaAtual.reduce((a, it) => a + it.quantidade_recebida, 0);
+    const qtdDiv = itensConferenciaAtual.filter(it => it.quantidade_recebida !== it.quantidade_enviada || (it.observacao_recebimento || '').trim().length > 0).length;
+
+    if (qtdDiv === 0) {
+      box.style.background = '#ECFDF5';
+      box.style.border = '1px solid #A7F3D0';
+      box.style.color = '#065F46';
+      box.innerHTML = `<i class="fa-solid fa-circle-check"></i> Conferência 100% conforme: <strong>${totalRec} unidade(s)</strong> darão entrada imediata no estoque deste almoxarifado.`;
+    } else {
+      box.style.background = '#FFF7ED';
+      box.style.border = '1px solid #FDBA74';
+      box.style.color = '#9A3412';
+      box.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> <strong>${qtdDiv} item(ns) com divergência/observação</strong> (Enviado: ${totalEnv} un. → Recebido: ${totalRec} un.). As quantidades conferidas entrarão no estoque e o romaneio ficará marcado como <strong>Recebido c/ Divergência</strong>.`;
+    }
+  }
+
+  function submeterConferenciaTrf(e) {
+    const payload = itensConferenciaAtual.map(it => ({
+      item_id: it.item_id,
+      quantidade_recebida: it.quantidade_recebida,
+      observacao_recebimento: it.observacao_recebimento
+    }));
+    document.getElementById('conf-trf-itens-json').value = JSON.stringify(payload);
+    return true;
   }
 
   function copiarResumoTrf(id) {

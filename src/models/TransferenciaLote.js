@@ -46,7 +46,7 @@ function getHojeYMD() {
   return `${y}-${m}-${d}`;
 }
 
-const STATUS_VALIDOS = ['RASCUNHO', 'EM_TRANSITO', 'RECEBIDO', 'CANCELADO'];
+const STATUS_VALIDOS = ['RASCUNHO', 'EM_TRANSITO', 'RECEBIDO', 'RECEBIDO_COM_DIVERGENCIA', 'CANCELADO'];
 const CONDICOES_VALIDAS = ['NOVO', 'BOM', 'USADO', 'MANUTENCAO', 'AVARIADO'];
 
 class TransferenciaLote {
@@ -189,7 +189,8 @@ class TransferenciaLote {
       itensPorTrf.get(tid).push({
         ...it,
         quantidade: Number(it.quantidade || 0),
-        saldo_origem_antes: Number(it.saldo_origem_antes || 0)
+        saldo_origem_antes: Number(it.saldo_origem_antes || 0),
+        quantidade_recebida: (it.quantidade_recebida !== null && it.quantidade_recebida !== undefined) ? Number(it.quantidade_recebida) : null
       });
     }
 
@@ -202,10 +203,12 @@ class TransferenciaLote {
       return {
         ...h,
         estoque_movimentado: Boolean(h.estoque_movimentado),
+        estoque_destino_movimentado: Boolean(h.estoque_destino_movimentado),
         origem_exibicao: origemLabel,
         itens,
         total_itens: itens.length,
-        total_unidades: itens.reduce((acc, it) => acc + Number(it.quantidade || 0), 0)
+        total_unidades: itens.reduce((acc, it) => acc + Number(it.quantidade || 0), 0),
+        total_unidades_recebidas: itens.reduce((acc, it) => acc + (it.quantidade_recebida !== null ? Number(it.quantidade_recebida) : 0), 0)
       };
     });
 
@@ -284,7 +287,8 @@ class TransferenciaLote {
     const itensNorm = (itens || []).map(it => ({
       ...it,
       quantidade: Number(it.quantidade || 0),
-      saldo_origem_antes: Number(it.saldo_origem_antes || 0)
+      saldo_origem_antes: Number(it.saldo_origem_antes || 0),
+      quantidade_recebida: (it.quantidade_recebida !== null && it.quantidade_recebida !== undefined) ? Number(it.quantidade_recebida) : null
     }));
 
     const almOrigem = header.almoxarifado_origem_id ? almoxMap.get(String(header.almoxarifado_origem_id)) : null;
@@ -293,10 +297,12 @@ class TransferenciaLote {
     return {
       ...header,
       estoque_movimentado: Boolean(header.estoque_movimentado),
+      estoque_destino_movimentado: Boolean(header.estoque_destino_movimentado),
       origem_exibicao: header.origem_nome || (almOrigem ? `${almOrigem.obra_nome} › ${almOrigem.nome}` : (obraOrigem ? obraOrigem.nome : 'Almoxarifado')),
       itens: itensNorm,
       total_itens: itensNorm.length,
-      total_unidades: itensNorm.reduce((acc, it) => acc + it.quantidade, 0)
+      total_unidades: itensNorm.reduce((acc, it) => acc + it.quantidade, 0),
+      total_unidades_recebidas: itensNorm.reduce((acc, it) => acc + (it.quantidade_recebida !== null ? it.quantidade_recebida : 0), 0)
     };
   }
 
@@ -475,7 +481,8 @@ class TransferenciaLote {
   }
 
   /**
-   * Efetiva a baixa/transferência real no estoque para todos os itens vinculados ao inventário
+   * Etapa 1 (Despacho na Origem): Dá SAÍDA no estoque de origem e coloca o romaneio EM TRÂNSITO.
+   * Os itens SÓ entram no estoque de destino após a conferência/aceite no almoxarifado de destino!
    */
   static async efetivarMovimentacaoEstoque(id, responsavelNome = 'Almoxarifado') {
     const trf = await this.findById(id);
@@ -484,7 +491,7 @@ class TransferenciaLote {
       return { jaMovimentado: true, itensMovimentados: 0 };
     }
     if (trf.status === 'CANCELADO') {
-      throw new Error('Não é possível movimentar estoque de um romaneio cancelado.');
+      throw new Error('Não é possível despachar um romaneio cancelado.');
     }
 
     const itensVinculados = (trf.itens || []).filter(it => it.produto_id);
@@ -493,35 +500,30 @@ class TransferenciaLote {
       trf.tipo_destino === 'INTERNO' ? trf.almoxarifado_destino_id : null
     );
 
+    const padrao = await Obra.getPadrao();
     let movimentados = 0;
     for (const it of itensVinculados) {
       const qtd = Math.max(1, parseInt(it.quantidade, 10) || Math.round(Number(it.quantidade || 1)));
-      const motivoBase = `Romaneio ${trf.numero} — Envio para ${trf.destino_nome}${it.observacao ? ' (' + it.observacao + ')' : ''}`;
+      const prodOrigem = await Produto.findById(it.produto_id);
+      if (!prodOrigem) continue;
 
-      if (trf.tipo_destino === 'INTERNO' && trf.almoxarifado_destino_id) {
-        await Obra.transferirEstoque({
-          produto_origem_id: it.produto_id,
-          almoxarifado_destino_id: trf.almoxarifado_destino_id,
-          quantidade: qtd,
-          responsavel: responsavelNome || trf.responsavel_envio || 'Almoxarifado',
-          motivo: motivoBase,
-          documento_ref: trf.numero
-        });
-      } else {
-        await Movimentacao.registrar({
-          produto_id: it.produto_id,
-          tipo: 'SAIDA',
-          quantidade: qtd,
-          colaborador: trf.destino_nome,
-          responsavel: responsavelNome || trf.responsavel_envio || 'Almoxarifado',
-          motivo: motivoBase,
-          documento_ref: trf.numero
-        });
-      }
+      const motivoBase = `Romaneio ${trf.numero} — Envio p/ ${trf.destino_nome} (Aguardando conferência no destino)${it.observacao ? ' • ' + it.observacao : ''}`;
+
+      await Movimentacao.registrar({
+        produto_id: prodOrigem.id,
+        tipo: 'SAIDA',
+        quantidade: qtd,
+        colaborador: `Envio p/ ${trf.destino_nome}`,
+        responsavel: responsavelNome || trf.responsavel_envio || 'Almoxarifado',
+        motivo: motivoBase,
+        documento_ref: trf.numero,
+        obra_id: Number(prodOrigem.obra_id || trf.obra_origem_id || padrao.obra_id),
+        almoxarifado_id: Number(prodOrigem.almoxarifado_id || trf.almoxarifado_origem_id || padrao.almoxarifado_id)
+      });
       movimentados++;
     }
 
-    const novoStatus = trf.status === 'RASCUNHO' ? 'EM_TRANSITO' : trf.status;
+    const novoStatus = 'EM_TRANSITO';
     if (isSupabase && supabase) {
       const { error } = await supabase
         .from('transferencias_lote')
@@ -541,6 +543,194 @@ class TransferenciaLote {
     }
 
     return { jaMovimentado: false, itensMovimentados: movimentados };
+  }
+
+  /**
+   * Verifica se o contexto (obra/almoxarifado selecionado no topo) corresponde ao destino do romaneio
+   */
+  static isContextoNoDestino(trf, escopo = {}) {
+    if (!trf || !trf.almoxarifado_destino_id || !escopo) return false;
+    if (escopo.almoxarifado_id) {
+      return String(escopo.almoxarifado_id) === String(trf.almoxarifado_destino_id);
+    }
+    if (escopo.obra_id && trf.obra_destino_id) {
+      return String(escopo.obra_id) === String(trf.obra_destino_id);
+    }
+    return false;
+  }
+
+  /**
+   * Etapa 2 (Conferência e Aceite no Destino):
+   * Exige que o almoxarifado de destino esteja selecionado. Confere cada item (aceitando ou
+   * registrando divergência/observação) e dá ENTRADA real no estoque do destino com as quantidades conferidas.
+   */
+  static async confirmarRecebimento(id, { conferido_por, observacao_recebimento, itensConferidos = [], escopo = {} }) {
+    const trf = await this.findById(id);
+    if (!trf) throw new Error('Romaneio de transferência não encontrado.');
+    if (!trf.estoque_movimentado) {
+      throw new Error('Este romaneio ainda é um rascunho. Ele precisa ser despachado na origem antes de ser recebido.');
+    }
+    if (trf.estoque_destino_movimentado) {
+      throw new Error('O recebimento deste romaneio já foi confirmado e os itens já entraram no estoque.');
+    }
+    if (trf.status === 'CANCELADO') {
+      throw new Error('Não é possível receber um romaneio cancelado.');
+    }
+    if (!trf.almoxarifado_destino_id) {
+      throw new Error('Este romaneio não possui um almoxarifado de destino vinculado.');
+    }
+
+    if (!this.isContextoNoDestino(trf, escopo)) {
+      throw new Error(
+        `Para conferir e dar entrada no estoque, selecione o almoxarifado de destino "${trf.destino_nome}" no seletor do topo da tela.`
+      );
+    }
+
+    const almoxDestino = await Obra.findAlmoxarifadoById(trf.almoxarifado_destino_id);
+    if (!almoxDestino) throw new Error('Almoxarifado de destino não encontrado.');
+
+    const mapConferidos = new Map();
+    (Array.isArray(itensConferidos) ? itensConferidos : []).forEach(c => {
+      if (c && c.item_id !== undefined && c.item_id !== null) {
+        mapConferidos.set(String(c.item_id), {
+          quantidade_recebida: Math.max(0, parseInt(c.quantidade_recebida, 10) || 0),
+          observacao_recebimento: String(c.observacao_recebimento || '').trim()
+        });
+      }
+    });
+
+    const prodsDestino = await Produto.findAll({ almoxarifado_id: almoxDestino.id });
+    const conferidoPorFinal = String(conferido_por || 'Responsável Destino').trim();
+    const obsGeralRec = String(observacao_recebimento || '').trim() || null;
+
+    let houveDivergencia = false;
+    let totalItensEntraram = 0;
+    let totalUnidadesEntraram = 0;
+
+    for (const it of (trf.itens || [])) {
+      const conf = mapConferidos.get(String(it.id));
+      const qtdEnviada = Math.max(0, Math.round(Number(it.quantidade || 0)));
+      const qtdRecebida = conf ? conf.quantidade_recebida : qtdEnviada;
+      const obsItem = conf ? conf.observacao_recebimento : '';
+
+      if (qtdRecebida !== qtdEnviada || obsItem.length > 0) {
+        houveDivergencia = true;
+      }
+
+      // Persiste a conferência do item
+      if (isSupabase && supabase) {
+        const { error: errUpIt } = await supabase
+          .from('transferencias_lote_itens')
+          .update({
+            quantidade_recebida: qtdRecebida,
+            observacao_recebimento: obsItem || null
+          })
+          .eq('id', it.id);
+        if (errUpIt) throw errUpIt;
+      } else if (db) {
+        db.prepare(`
+          UPDATE transferencias_lote_itens
+          SET quantidade_recebida = ?, observacao_recebimento = ?
+          WHERE id = ?
+        `).run(qtdRecebida, obsItem || null, it.id);
+      }
+
+      // Dá entrada no estoque do almoxarifado de destino com a quantidade efetivamente recebida
+      if (qtdRecebida > 0) {
+        const prodOrigem = it.produto_id ? await Produto.findById(it.produto_id) : null;
+        const skuBusca = (prodOrigem && prodOrigem.sku) ? prodOrigem.sku : it.codigo_item;
+        const nomeBusca = (prodOrigem && prodOrigem.nome) ? prodOrigem.nome : it.descricao;
+
+        let prodDestino = prodsDestino.find(p =>
+          (skuBusca && p.sku && p.sku.trim().toUpperCase() === skuBusca.trim().toUpperCase()) ||
+          (nomeBusca && p.nome && p.nome.trim().toLowerCase() === nomeBusca.trim().toLowerCase())
+        );
+
+        if (!prodDestino) {
+          const novoId = await Produto.create({
+            sku: skuBusca || Produto.gerarSku(prodOrigem ? prodOrigem.categoria : 'Outros'),
+            nome: nomeBusca,
+            categoria: prodOrigem ? prodOrigem.categoria : 'Outros',
+            marca: prodOrigem ? prodOrigem.marca : null,
+            unidade_medida: (prodOrigem && prodOrigem.unidade_medida) || it.unidade || 'UN',
+            quantidade: 0,
+            estoque_minimo: prodOrigem ? (prodOrigem.estoque_minimo || 0) : 0,
+            preco_unitario: prodOrigem ? (prodOrigem.preco_unitario || 0) : 0,
+            localizacao: prodOrigem ? prodOrigem.localizacao : null,
+            tamanho: prodOrigem ? prodOrigem.tamanho : null,
+            cor: prodOrigem ? prodOrigem.cor : null,
+            peso: prodOrigem ? prodOrigem.peso : null,
+            numero_serie: prodOrigem ? prodOrigem.numero_serie : null,
+            ca: prodOrigem ? prodOrigem.ca : null,
+            patrimonio: (prodOrigem && prodOrigem.patrimonio) || null,
+            tag: (prodOrigem && prodOrigem.tag) || it.tag_patrimonio || null,
+            observacao: prodOrigem ? prodOrigem.observacao : (it.observacao || null),
+            condicao: (prodOrigem && prodOrigem.condicao) || it.condicao || 'BOM',
+            obra_id: Number(almoxDestino.obra_id),
+            almoxarifado_id: Number(almoxDestino.id)
+          });
+          prodDestino = await Produto.findById(novoId);
+          if (prodDestino) prodsDestino.push(prodDestino);
+        }
+
+        const notaDiv = qtdRecebida !== qtdEnviada
+          ? ` [Divergência: enviado ${qtdEnviada}, recebido ${qtdRecebida}${obsItem ? ' — ' + obsItem : ''}]`
+          : (obsItem ? ` [${obsItem}]` : '');
+
+        await Movimentacao.registrar({
+          produto_id: prodDestino.id,
+          tipo: 'ENTRADA',
+          quantidade: qtdRecebida,
+          colaborador: `Recebido de ${trf.origem_exibicao}`,
+          responsavel: conferidoPorFinal,
+          motivo: `Recebimento conferido Romaneio ${trf.numero} de ${trf.origem_exibicao}${notaDiv}`,
+          documento_ref: trf.numero,
+          obra_id: Number(almoxDestino.obra_id),
+          almoxarifado_id: Number(almoxDestino.id)
+        });
+
+        totalItensEntraram++;
+        totalUnidadesEntraram += qtdRecebida;
+      }
+    }
+
+    const statusFinal = houveDivergencia ? 'RECEBIDO_COM_DIVERGENCIA' : 'RECEBIDO';
+    const agoraIso = new Date().toISOString();
+
+    if (isSupabase && supabase) {
+      const { error } = await supabase
+        .from('transferencias_lote')
+        .update({
+          status: statusFinal,
+          estoque_destino_movimentado: true,
+          conferido_por: conferidoPorFinal,
+          responsavel_recebimento: conferidoPorFinal,
+          observacao_recebimento: obsGeralRec,
+          data_recebimento: agoraIso,
+          atualizado_em: agoraIso
+        })
+        .eq('id', trf.id);
+      if (error) throw error;
+    } else if (db) {
+      db.prepare(`
+        UPDATE transferencias_lote
+        SET status = ?,
+            estoque_destino_movimentado = 1,
+            conferido_por = ?,
+            responsavel_recebimento = ?,
+            observacao_recebimento = ?,
+            data_recebimento = datetime('now', 'localtime'),
+            atualizado_em = datetime('now', 'localtime')
+        WHERE id = ?
+      `).run(statusFinal, conferidoPorFinal, conferidoPorFinal, obsGeralRec, trf.id);
+    }
+
+    return {
+      status: statusFinal,
+      houveDivergencia,
+      totalItensEntraram,
+      totalUnidadesEntraram
+    };
   }
 
   /**

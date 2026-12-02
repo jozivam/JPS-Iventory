@@ -22,8 +22,11 @@ CREATE TABLE IF NOT EXISTS public.transferencias_lote (
   motorista TEXT,
   veiculo_placa TEXT,
   nota_fiscal TEXT,
-  status TEXT NOT NULL DEFAULT 'EM_TRANSITO' CHECK (status IN ('RASCUNHO', 'EM_TRANSITO', 'RECEBIDO', 'CANCELADO')),
+  status TEXT NOT NULL DEFAULT 'EM_TRANSITO' CHECK (status IN ('RASCUNHO', 'EM_TRANSITO', 'RECEBIDO', 'RECEBIDO_COM_DIVERGENCIA', 'CANCELADO')),
   estoque_movimentado BOOLEAN NOT NULL DEFAULT FALSE,
+  estoque_destino_movimentado BOOLEAN NOT NULL DEFAULT FALSE,
+  conferido_por TEXT,
+  observacao_recebimento TEXT,
   data_recebimento TIMESTAMPTZ,
   observacoes TEXT,
   criado_em TIMESTAMPTZ DEFAULT NOW(),
@@ -41,6 +44,8 @@ CREATE TABLE IF NOT EXISTS public.transferencias_lote_itens (
   condicao TEXT DEFAULT 'BOM',
   quantidade NUMERIC NOT NULL DEFAULT 1,
   saldo_origem_antes NUMERIC DEFAULT 0,
+  quantidade_recebida NUMERIC,
+  observacao_recebimento TEXT,
   observacao TEXT,
   ordem INTEGER DEFAULT 0
 );

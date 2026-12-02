@@ -306,8 +306,11 @@ function initDatabase() {
       motorista TEXT,
       veiculo_placa TEXT,
       nota_fiscal TEXT,
-      status TEXT NOT NULL DEFAULT 'EM_TRANSITO' CHECK(status IN ('RASCUNHO', 'EM_TRANSITO', 'RECEBIDO', 'CANCELADO')),
+      status TEXT NOT NULL DEFAULT 'EM_TRANSITO' CHECK(status IN ('RASCUNHO', 'EM_TRANSITO', 'RECEBIDO', 'RECEBIDO_COM_DIVERGENCIA', 'CANCELADO')),
       estoque_movimentado INTEGER NOT NULL DEFAULT 0,
+      estoque_destino_movimentado INTEGER NOT NULL DEFAULT 0,
+      conferido_por TEXT,
+      observacao_recebimento TEXT,
       data_recebimento DATETIME,
       observacoes TEXT,
       criado_em DATETIME DEFAULT (datetime('now', 'localtime')),
@@ -329,12 +332,29 @@ function initDatabase() {
       condicao TEXT DEFAULT 'BOM',
       quantidade REAL NOT NULL DEFAULT 1,
       saldo_origem_antes REAL DEFAULT 0,
+      quantidade_recebida REAL,
+      observacao_recebimento TEXT,
       observacao TEXT,
       ordem INTEGER DEFAULT 0,
       FOREIGN KEY (transferencia_id) REFERENCES transferencias_lote(id) ON DELETE CASCADE,
       FOREIGN KEY (produto_id) REFERENCES produtos(id) ON DELETE SET NULL
     );
   `);
+
+  // Garante novas colunas de conferência em bancos SQLite já criados anteriormente
+  try {
+    const colsTrf = db.prepare('PRAGMA table_info(transferencias_lote)').all().map(c => c.name);
+    if (colsTrf.length > 0) {
+      if (!colsTrf.includes('estoque_destino_movimentado')) db.exec('ALTER TABLE transferencias_lote ADD COLUMN estoque_destino_movimentado INTEGER NOT NULL DEFAULT 0');
+      if (!colsTrf.includes('conferido_por')) db.exec('ALTER TABLE transferencias_lote ADD COLUMN conferido_por TEXT');
+      if (!colsTrf.includes('observacao_recebimento')) db.exec('ALTER TABLE transferencias_lote ADD COLUMN observacao_recebimento TEXT');
+    }
+    const colsTrfIt = db.prepare('PRAGMA table_info(transferencias_lote_itens)').all().map(c => c.name);
+    if (colsTrfIt.length > 0) {
+      if (!colsTrfIt.includes('quantidade_recebida')) db.exec('ALTER TABLE transferencias_lote_itens ADD COLUMN quantidade_recebida REAL');
+      if (!colsTrfIt.includes('observacao_recebimento')) db.exec('ALTER TABLE transferencias_lote_itens ADD COLUMN observacao_recebimento TEXT');
+    }
+  } catch (_) {}
 
   // Garante existência da Obra 1 e Almoxarifado 1 padrão para dados existentes
   let obraPadrao = db.prepare('SELECT id FROM obras ORDER BY id ASC LIMIT 1').get();

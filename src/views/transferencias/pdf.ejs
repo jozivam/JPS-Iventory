@@ -362,7 +362,7 @@
       <div class="doc-meta-right">
         <div>Emissão: <strong><%= emitidoEmBR %></strong></div>
         <div>Status: <strong><%= statusInfo.label %></strong></div>
-        <div>Estoque: <strong><%= transferencia.estoque_movimentado ? 'Movimentado' : 'Rascunho' %></strong></div>
+        <div>Estoque: <strong><%= transferencia.estoque_destino_movimentado ? 'Conferido no Destino' : (transferencia.estoque_movimentado ? 'Em Trânsito (Saiu Origem)' : 'Rascunho') %></strong></div>
       </div>
     </div>
 
@@ -406,7 +406,8 @@
       </tbody>
     </table>
 
-    <div class="section-heading">Relação de Itens Enviados</div>
+    <% const jaConferido = Boolean(transferencia.estoque_destino_movimentado); %>
+    <div class="section-heading">Relação de Itens Enviados<%= jaConferido ? ' e Conferidos no Destino' : '' %></div>
     <table class="official-table items-table">
       <thead>
         <tr>
@@ -415,20 +416,36 @@
           <th>Descrição do Material / Ferramenta</th>
           <th>TAG / Patrimônio</th>
           <th style="text-align: center;">Condição</th>
-          <th style="text-align: center;">Qtd</th>
-          <th>Observação</th>
+          <th style="text-align: center;">Enviado</th>
+          <% if (jaConferido) { %>
+            <th style="text-align: center;">Recebido</th>
+          <% } %>
+          <th>Observação<%= jaConferido ? ' / Divergência' : '' %></th>
         </tr>
       </thead>
       <tbody>
-        <% (transferencia.itens || []).forEach((it, idx) => { %>
-          <tr>
+        <% (transferencia.itens || []).forEach((it, idx) => {
+          const qtdRec = (it.quantidade_recebida !== null && it.quantidade_recebida !== undefined) ? Number(it.quantidade_recebida) : null;
+          const divergente = jaConferido && qtdRec !== null && qtdRec !== Number(it.quantidade);
+        %>
+          <tr style="<%= divergente ? 'background: #FFF7ED;' : '' %>">
             <td class="col-idx"><%= idx + 1 %></td>
             <td class="col-code"><%= it.codigo_item || '-' %></td>
             <td class="col-desc"><%= it.descricao %></td>
             <td class="col-tag"><%= it.tag_patrimonio || '-' %></td>
             <td class="col-cond"><%= condicaoLabels[it.condicao] || it.condicao || 'Bom Estado' %></td>
             <td class="col-num"><%= it.quantidade %> <%= it.unidade || 'UN' %></td>
-            <td class="col-obs"><%= it.observacao || '' %></td>
+            <% if (jaConferido) { %>
+              <td class="col-num" style="color: <%= divergente ? '#C2410C' : '#047857' %>;">
+                <%= qtdRec !== null ? qtdRec : '-' %> <%= it.unidade || 'UN' %>
+              </td>
+            <% } %>
+            <td class="col-obs">
+              <%= it.observacao || '' %>
+              <% if (it.observacao_recebimento) { %>
+                <div style="color: #C2410C; font-weight: 700; margin-top: 2px;">Conferência: <%= it.observacao_recebimento %></div>
+              <% } %>
+            </td>
           </tr>
         <% }) %>
       </tbody>
@@ -436,10 +453,23 @@
         <tr>
           <td colspan="5">Total da Remessa: <%= (transferencia.itens || []).length %> item(ns) listado(s)</td>
           <td style="text-align: center;"><%= transferencia.total_unidades %> un.</td>
+          <% if (jaConferido) { %>
+            <td style="text-align: center; color: <%= transferencia.total_unidades_recebidas !== transferencia.total_unidades ? '#C2410C' : '#047857' %>;"><%= transferencia.total_unidades_recebidas %> un.</td>
+          <% } %>
           <td></td>
         </tr>
       </tfoot>
     </table>
+
+    <% if (jaConferido) { %>
+      <div class="obs-box" style="background: <%= transferencia.status === 'RECEBIDO_COM_DIVERGENCIA' ? '#FFF7ED' : '#ECFDF5' %>; border-color: <%= transferencia.status === 'RECEBIDO_COM_DIVERGENCIA' ? '#FDBA74' : '#A7F3D0' %>;">
+        <strong>Conferência de Recebimento (<%= statusInfo.label %>):</strong>
+        Conferido por <strong><%= transferencia.conferido_por || transferencia.responsavel_recebimento || '-' %></strong>.
+        <% if (transferencia.observacao_recebimento) { %>
+          <div style="margin-top: 4px;"><strong>Observações do Recebimento:</strong> <%= transferencia.observacao_recebimento %></div>
+        <% } %>
+      </div>
+    <% } %>
 
     <% if (transferencia.observacoes) { %>
       <div class="obs-box">

@@ -6,8 +6,9 @@ const { getEscopoObra } = require('../middleware/obraContext');
 
 const STATUS_META = {
   RASCUNHO: { label: 'Rascunho (Montando)', bg: '#F1F5F9', color: '#475569', border: '#CBD5E1', icon: 'fa-file-pen' },
-  EM_TRANSITO: { label: 'Em Trânsito / Enviado', bg: '#FEF3C7', color: '#92400E', border: '#FDE68A', icon: 'fa-truck-fast' },
-  RECEBIDO: { label: 'Recebido no Destino', bg: '#D1FAE5', color: '#065F46', border: '#A7F3D0', icon: 'fa-circle-check' },
+  EM_TRANSITO: { label: 'Em Trânsito (Aguard. Conferência)', bg: '#FEF3C7', color: '#92400E', border: '#FDE68A', icon: 'fa-truck-fast' },
+  RECEBIDO: { label: 'Recebido (Conferido OK)', bg: '#D1FAE5', color: '#065F46', border: '#A7F3D0', icon: 'fa-circle-check' },
+  RECEBIDO_COM_DIVERGENCIA: { label: 'Recebido c/ Divergência', bg: '#FFEDD5', color: '#C2410C', border: '#FDBA74', icon: 'fa-triangle-exclamation' },
   CANCELADO: { label: 'Cancelado', bg: '#FEE2E2', color: '#991B1B', border: '#FECACA', icon: 'fa-ban' }
 };
 
@@ -44,7 +45,7 @@ class TransferenciaController {
       const escopo = getEscopoObra(req);
       const filtros = {
         status: (req.query.status || 'TODOS').trim().toUpperCase(),
-        tipo_destino: (req.query.tipo_destino || 'TODOS').trim().toUpperCase(),
+        almoxarifado_destino_id: (req.query.almoxarifado_destino_id || '').trim(),
         busca: (req.query.busca || '').trim()
       };
 
@@ -56,7 +57,15 @@ class TransferenciaController {
         Obra.getPadrao()
       ]);
 
-      const todas = resTodas.transferencias || [];
+      const todas = (resTodas.transferencias || []).map(t => ({
+        ...t,
+        podeReceber: Boolean(
+          t.estoque_movimentado &&
+          !t.estoque_destino_movimentado &&
+          t.status === 'EM_TRANSITO' &&
+          TransferenciaLote.isContextoNoDestino(t, escopo)
+        )
+      }));
       const tabelaAusente = !!resTodas.tabelaAusente;
 
       // Filtra em memória sobre todas para evitar consulta extra
@@ -64,8 +73,8 @@ class TransferenciaController {
       if (filtros.status && filtros.status !== 'TODOS') {
         filtradas = filtradas.filter(t => t.status === filtros.status);
       }
-      if (filtros.tipo_destino && filtros.tipo_destino !== 'TODOS') {
-        filtradas = filtradas.filter(t => t.tipo_destino === filtros.tipo_destino);
+      if (filtros.almoxarifado_destino_id) {
+        filtradas = filtradas.filter(t => String(t.almoxarifado_destino_id || '') === String(filtros.almoxarifado_destino_id));
       }
       if (filtros.busca) {
         const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -81,7 +90,9 @@ class TransferenciaController {
         total: todas.length,
         rascunhos: todas.filter(t => t.status === 'RASCUNHO').length,
         emTransito: todas.filter(t => t.status === 'EM_TRANSITO').length,
-        recebidos: todas.filter(t => t.status === 'RECEBIDO').length,
+        aguardandoConferencia: todas.filter(t => t.podeReceber).length,
+        recebidos: todas.filter(t => t.status === 'RECEBIDO' || t.status === 'RECEBIDO_COM_DIVERGENCIA').length,
+        divergencias: todas.filter(t => t.status === 'RECEBIDO_COM_DIVERGENCIA').length,
         totalUnidades: todas.filter(t => t.status !== 'CANCELADO').reduce((acc, t) => acc + (t.total_unidades || 0), 0)
       };
 
@@ -178,8 +189,8 @@ class TransferenciaController {
       }
 
       const msg = efetivarEstoque
-        ? 'Romaneio criado e estoque movimentado/transferido com sucesso!'
-        : 'Rascunho de romaneio salvo! Quando estiver pronto, clique em "Despachar e Baixar Estoque".';
+        ? 'Romaneio despachado e saída registrada na origem! Os itens aguardam conferência no almoxarifado de destino para entrada no estoque.'
+        : 'Rascunho de romaneio salvo! Quando estiver pronto, clique em "Despachar".';
       res.redirect('/transferencias?sucesso=' + encodeURIComponent(msg));
     } catch (error) {
       console.error('Erro ao criar Romaneio de Transferência:', error);
@@ -224,14 +235,14 @@ class TransferenciaController {
   }
 
   /**
-   * Despacha um rascunho e efetiva a movimentação de estoque de todos os itens do lote
+   * Despacha um rascunho e registra a SAÍDA na origem (coloca EM TRÂNSITO aguardando conferência no destino)
    */
   static async efetivar(req, res) {
     try {
       const info = await TransferenciaLote.efetivarMovimentacaoEstoque(req.params.id, req.user?.nome || 'Almoxarifado');
       const msg = info.jaMovimentado
-        ? 'O estoque deste romaneio já havia sido movimentado anteriormente.'
-        : `Romaneio despachado! ${info.itensMovimentados} item(ns) baixados/transferidos no estoque com sucesso.`;
+        ? 'A saída deste romaneio já havia sido registrada anteriormente.'
+        : `Romaneio despachado! ${info.itensMovimentados} item(ns) baixados na origem e colocados EM TRÂNSITO aguardando conferência no destino.`;
       res.redirect('/transferencias?sucesso=' + encodeURIComponent(msg));
     } catch (error) {
       console.error('Erro ao efetivar movimentação do romaneio:', error);
@@ -240,22 +251,59 @@ class TransferenciaController {
   }
 
   /**
-   * Atualização rápida de status / recebimento / dados de transporte
+   * Conferência e aceite no almoxarifado de destino (dá ENTRADA real no estoque de destino)
+   */
+  static async receber(req, res) {
+    try {
+      let itensConferidos = [];
+      if (req.body.itens_conferencia_json) {
+        try {
+          const parsed = JSON.parse(req.body.itens_conferencia_json);
+          if (Array.isArray(parsed)) itensConferidos = parsed;
+        } catch (_) {}
+      }
+
+      const info = await TransferenciaLote.confirmarRecebimento(req.params.id, {
+        conferido_por: req.body.conferido_por || req.user?.nome || 'Responsável Destino',
+        observacao_recebimento: req.body.observacao_recebimento || '',
+        itensConferidos,
+        escopo: getEscopoObra(req)
+      });
+
+      const msg = info.houveDivergencia
+        ? `Recebimento registrado COM DIVERGÊNCIA: ${info.totalItensEntraram} item(ns) (${info.totalUnidadesEntraram} un.) deram entrada no estoque com observações registradas.`
+        : `Recebimento conferido com sucesso! ${info.totalItensEntraram} item(ns) (${info.totalUnidadesEntraram} un.) entraram no estoque do almoxarifado.`;
+      res.redirect('/transferencias?sucesso=' + encodeURIComponent(msg));
+    } catch (error) {
+      console.error('Erro ao confirmar recebimento do romaneio:', error);
+      res.redirect('/transferencias?erro=' + encodeURIComponent(error.message || 'Erro ao confirmar recebimento.'));
+    }
+  }
+
+  /**
+   * Atualização rápida de dados logísticos (motorista, placa, NF, observações)
    */
   static async atualizarStatus(req, res) {
     try {
+      const trf = await TransferenciaLote.findById(req.params.id);
+      if (!trf) throw new Error('Romaneio não encontrado.');
+      let statusFinal = req.body.status || trf.status;
+      // Impede marcar como RECEBIDO sem passar pela conferência de entrada no destino
+      if ((statusFinal === 'RECEBIDO' || statusFinal === 'RECEBIDO_COM_DIVERGENCIA') && !trf.estoque_destino_movimentado) {
+        statusFinal = trf.status;
+      }
       await TransferenciaLote.atualizarStatus(req.params.id, {
-        status: req.body.status,
+        status: statusFinal,
         responsavel_recebimento: req.body.responsavel_recebimento,
         motorista: req.body.motorista,
         veiculo_placa: req.body.veiculo_placa,
         nota_fiscal: req.body.nota_fiscal,
         observacoes: req.body.observacoes
       });
-      res.redirect('/transferencias?sucesso=' + encodeURIComponent('Acompanhamento do romaneio atualizado!'));
+      res.redirect('/transferencias?sucesso=' + encodeURIComponent('Dados de transporte do romaneio atualizados!'));
     } catch (error) {
       console.error('Erro ao atualizar status do romaneio:', error);
-      res.redirect('/transferencias?erro=' + encodeURIComponent(error.message || 'Erro ao atualizar status.'));
+      res.redirect('/transferencias?erro=' + encodeURIComponent(error.message || 'Erro ao atualizar dados.'));
     }
   }
 
@@ -318,10 +366,14 @@ class TransferenciaController {
         ['Nota Fiscal / Guia', trf.nota_fiscal || '-', 'Status', (STATUS_META[trf.status]?.label || trf.status)],
         [],
         ['RELAÇÃO DE ITENS ENVIADOS'],
-        ['#', 'Código / SKU', 'Descrição do Material / Ferramenta', 'TAG / Patrimônio', 'Condição', 'Quantidade', 'Unidade', 'Observação']
+        ['#', 'Código / SKU', 'Descrição do Material / Ferramenta', 'TAG / Patrimônio', 'Condição', 'Enviado', 'Recebido', 'Unidade', 'Observação / Conferência']
       ];
 
       (trf.itens || []).forEach((it, idx) => {
+        const obsFinal = [
+          it.observacao || '',
+          it.observacao_recebimento ? `Conferência: ${it.observacao_recebimento}` : ''
+        ].filter(Boolean).join(' | ');
         linhas.push([
           idx + 1,
           it.codigo_item || '-',
@@ -329,13 +381,17 @@ class TransferenciaController {
           it.tag_patrimonio || '-',
           CONDICAO_LABELS[it.condicao] || it.condicao || 'Bom Estado',
           Number(it.quantidade || 0),
+          (it.quantidade_recebida !== null && it.quantidade_recebida !== undefined) ? Number(it.quantidade_recebida) : '-',
           it.unidade || 'UN',
-          it.observacao || ''
+          obsFinal
         ]);
       });
 
       linhas.push([]);
-      linhas.push(['TOTAL DE ITENS:', (trf.itens || []).length, 'TOTAL DE UNIDADES:', trf.total_unidades]);
+      linhas.push(['TOTAL DE ITENS:', (trf.itens || []).length, 'TOTAL ENVIADO:', trf.total_unidades, 'TOTAL RECEBIDO:', trf.estoque_destino_movimentado ? trf.total_unidades_recebidas : '-']);
+      if (trf.conferido_por) {
+        linhas.push(['CONFERIDO POR:', trf.conferido_por, 'OBS. RECEBIMENTO:', trf.observacao_recebimento || '-']);
+      }
       if (trf.observacoes) {
         linhas.push(['OBSERVAÇÕES:', trf.observacoes]);
       }
@@ -347,9 +403,10 @@ class TransferenciaController {
         { wch: 42 },
         { wch: 20 },
         { wch: 15 },
-        { wch: 13 },
+        { wch: 12 },
+        { wch: 12 },
         { wch: 10 },
-        { wch: 30 }
+        { wch: 36 }
       ];
       XLSX.utils.book_append_sheet(wb, ws, 'Romaneio_Envio');
 

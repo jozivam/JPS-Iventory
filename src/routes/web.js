@@ -79,6 +79,7 @@ router.get('/transferencias/:id/pdf', TransferenciaController.pdf);
 router.get('/transferencias/:id/excel', TransferenciaController.exportarExcel);
 router.post('/transferencias/:id/editar', requireRole('ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'), TransferenciaController.update);
 router.post('/transferencias/:id/efetivar', requireRole('ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'), TransferenciaController.efetivar);
+router.post('/transferencias/:id/receber', requireRole('ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'), TransferenciaController.receber);
 router.post('/transferencias/:id/status', requireRole('ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'), TransferenciaController.atualizarStatus);
 router.post('/transferencias/:id/excluir', requireRole('ADMIN'), TransferenciaController.delete);
 
