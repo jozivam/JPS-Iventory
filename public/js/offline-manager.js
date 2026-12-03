@@ -443,6 +443,14 @@
         if (resp.ok && data.ok) {
           await removerOperacaoFila(op.id);
           enviados++;
+        } else if (
+          resp.status === 422 &&
+          /^\/balcao\/devolver\/\d+$/.test(op.action || '') &&
+          String(data.erro || '').toLowerCase().includes('devolvido')
+        ) {
+          // Já havia sido devolvido no servidor durante oscilação de rede -> limpa da fila sem travar conflito
+          await removerOperacaoFila(op.id);
+          enviados++;
         } else if (resp.status >= 400 && resp.status < 500) {
           // Conflito de regra de negócio (ex: produto zerou no servidor)
           op.status = 'CONFLITO';
@@ -654,7 +662,10 @@
         }
 
         if (resp.ok && data.ok) {
-          // Atualiza o cache do SW em segundo plano e recarrega preservando filtros ativos (categoria, busca, status...)
+          // Invalida o cache antigo das páginas no Service Worker para garantir tela 100% atualizada
+          if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+            navigator.serviceWorker.controller.postMessage({ type: 'INVALIDATE_PAGES_CACHE' });
+          }
           const destino = pathname.startsWith('/balcao')
             ? '/balcao'
             : pathname.startsWith('/colaboradores')
@@ -666,7 +677,23 @@
           );
           params.delete('erro');
           params.set('sucesso', data.mensagem || 'Operação realizada com sucesso!');
-          window.location.href = `${destino}?${params.toString()}`;
+          window.location.replace(`${destino}?${params.toString()}`);
+          return;
+        }
+
+        if (
+          resp.status === 422 &&
+          /^\/balcao\/devolver\/\d+$/.test(pathname) &&
+          String(data.erro || '').toLowerCase().includes('devolvido')
+        ) {
+          // Auto-cura: o empréstimo já foi devolvido no servidor mas a tela estava exibindo cache antigo!
+          if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+            navigator.serviceWorker.controller.postMessage({ type: 'INVALIDATE_PAGES_CACHE' });
+          }
+          mostrarToast('Este empréstimo já foi devolvido no servidor! Atualizando a lista...', 'success');
+          setTimeout(() => {
+            window.location.replace('/balcao?sucesso=' + encodeURIComponent('Lista atualizada — empréstimo já constava como devolvido no servidor.'));
+          }, 900);
           return;
         }
 

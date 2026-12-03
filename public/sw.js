@@ -3,8 +3,8 @@
  * Cacheia assets, fontes, ícones e telas principais para funcionamento rápido e offline.
  */
 
-const STATIC_CACHE = 'jps-almox-static-v16';
-const PAGES_CACHE = 'jps-almox-pages-v16';
+const STATIC_CACHE = 'jps-almox-static-v17';
+const PAGES_CACHE = 'jps-almox-pages-v17';
 
 const CORE_ASSETS = [
   '/css/style.css',
@@ -71,10 +71,10 @@ self.addEventListener('activate', (event) => {
 });
 
 // Helper: fetch com timeout para evitar travamento em internet instável de obra
-function fetchWithTimeout(request, timeoutMs = 4500) {
+function fetchWithTimeout(request, timeoutMs = 4500, init = undefined) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('NETWORK_TIMEOUT')), timeoutMs);
-    fetch(request)
+    fetch(request, init)
       .then((res) => {
         clearTimeout(timer);
         resolve(res);
@@ -130,19 +130,25 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Navegação de Páginas HTML e Consultas GET da mesma origem -> Network-First (4.5s) -> Cache
+  // 2. Navegação de Páginas HTML e Consultas GET da mesma origem -> Network-First (10s) -> Cache
   if (url.origin === self.location.origin) {
     event.respondWith(
       (async () => {
         const cache = await caches.open(PAGES_CACHE);
         try {
-          const networkResp = await fetchWithTimeout(request, 4500);
+          const networkResp = await fetchWithTimeout(request.url, 10000, {
+            method: 'GET',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            redirect: 'follow'
+          });
           const respPath = networkResp && networkResp.url ? new URL(networkResp.url).pathname : '';
           if (networkResp && networkResp.ok && !networkResp.redirected && respPath !== '/login') {
-            cache.put(request, networkResp.clone());
-            // Também mantém a rota base atualizada (sem query string de sucesso/erro)
-            if (url.search && CORE_PAGES.includes(url.pathname)) {
+            // Guarda apenas a rota base limpa no cache offline (evita cachear URLs antigas com ?sucesso=...)
+            if (CORE_PAGES.includes(url.pathname)) {
               cache.put(url.pathname, networkResp.clone());
+            } else if (!url.search) {
+              cache.put(request, networkResp.clone());
             }
           }
           return networkResp;
@@ -184,7 +190,7 @@ self.addEventListener('fetch', (event) => {
 
 // Mensagem do app para forçar atualização ou limpeza do cache das páginas principais
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'CLEAR_AUTH_CACHE') {
+  if (event.data && (event.data.type === 'CLEAR_AUTH_CACHE' || event.data.type === 'INVALIDATE_PAGES_CACHE')) {
     event.waitUntil(caches.delete(PAGES_CACHE));
     return;
   }
