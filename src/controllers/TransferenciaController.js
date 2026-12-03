@@ -1,8 +1,8 @@
-const XLSX = require('xlsx');
 const TransferenciaLote = require('../models/TransferenciaLote');
 const Produto = require('../models/Produto');
 const Obra = require('../models/Obra');
 const { getEscopoObra } = require('../middleware/obraContext');
+const { gerarExcelRomaneio } = require('../utils/excelDocumentos');
 
 const STATUS_META = {
   RASCUNHO: { label: 'Rascunho (Montando)', bg: '#F1F5F9', color: '#475569', border: '#CBD5E1', icon: 'fa-file-pen' },
@@ -350,7 +350,7 @@ class TransferenciaController {
   }
 
   /**
-   * Exporta o Romaneio de Transferência para Excel (.xlsx)
+   * Exporta o Romaneio de Transferência para Excel (.xlsx) corporativo estilizado
    */
   static async exportarExcel(req, res) {
     try {
@@ -359,66 +359,16 @@ class TransferenciaController {
         return res.redirect('/transferencias?erro=' + encodeURIComponent('Romaneio não encontrado.'));
       }
 
-      const wb = XLSX.utils.book_new();
-      const linhas = [
-        ['ROMANEIO DE ENVIO / TRANSFERÊNCIA DE MATERIAIS'],
-        [],
-        ['Número da Guia', trf.numero, 'Data do Envio', formatarDataBR(trf.data_envio)],
-        ['Origem', trf.origem_exibicao, 'Destino', trf.destino_nome],
-        ['Responsável Envio', trf.responsavel_envio, 'Recebedor / Destinatário', trf.responsavel_recebimento || '-'],
-        ['Motorista / Transp.', trf.motorista || '-', 'Veículo / Placa', trf.veiculo_placa || '-'],
-        ['Nota Fiscal / Guia', trf.nota_fiscal || '-', 'Status', (STATUS_META[trf.status]?.label || trf.status)],
-        [],
-        ['RELAÇÃO DE ITENS ENVIADOS'],
-        ['#', 'Código / SKU', 'Descrição do Material / Ferramenta', 'TAG / Patrimônio', 'Condição', 'Enviado', 'Recebido', 'Unidade', 'Observação / Conferência']
-      ];
-
-      (trf.itens || []).forEach((it, idx) => {
-        const obsFinal = [
-          it.observacao || '',
-          it.observacao_recebimento ? `Conferência: ${it.observacao_recebimento}` : ''
-        ].filter(Boolean).join(' | ');
-        linhas.push([
-          idx + 1,
-          it.codigo_item || '-',
-          it.descricao,
-          it.tag_patrimonio || '-',
-          CONDICAO_LABELS[it.condicao] || it.condicao || 'Bom Estado',
-          Number(it.quantidade || 0),
-          (it.quantidade_recebida !== null && it.quantidade_recebida !== undefined) ? Number(it.quantidade_recebida) : '-',
-          it.unidade || 'UN',
-          obsFinal
-        ]);
+      const buffer = await gerarExcelRomaneio(trf, {
+        statusLabel: STATUS_META[trf.status]?.label || trf.status,
+        condicaoLabels: CONDICAO_LABELS,
+        dataEnvioBR: formatarDataBR(trf.data_envio)
       });
 
-      linhas.push([]);
-      linhas.push(['TOTAL DE ITENS:', (trf.itens || []).length, 'TOTAL ENVIADO:', trf.total_unidades, 'TOTAL RECEBIDO:', trf.estoque_destino_movimentado ? trf.total_unidades_recebidas : '-']);
-      if (trf.conferido_por) {
-        linhas.push(['CONFERIDO POR:', trf.conferido_por, 'OBS. RECEBIMENTO:', trf.observacao_recebimento || '-']);
-      }
-      if (trf.observacoes) {
-        linhas.push(['OBSERVAÇÕES:', trf.observacoes]);
-      }
-
-      const ws = XLSX.utils.aoa_to_sheet(linhas);
-      ws['!cols'] = [
-        { wch: 18 },
-        { wch: 18 },
-        { wch: 42 },
-        { wch: 20 },
-        { wch: 15 },
-        { wch: 12 },
-        { wch: 12 },
-        { wch: 10 },
-        { wch: 36 }
-      ];
-      XLSX.utils.book_append_sheet(wb, ws, 'Romaneio_Envio');
-
-      const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
       const nomeArq = `${trf.numero.replace(/[^A-Za-z0-9_-]/g, '_')}.xlsx`;
       res.setHeader('Content-Disposition', `attachment; filename="${nomeArq}"`);
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      res.send(buffer);
+      res.send(Buffer.from(buffer));
     } catch (error) {
       console.error('Erro ao exportar Excel do Romaneio:', error);
       res.redirect('/transferencias?erro=' + encodeURIComponent('Erro ao exportar planilha do romaneio.'));

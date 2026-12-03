@@ -1,8 +1,8 @@
-const XLSX = require('xlsx');
 const RequisicaoCompra = require('../models/RequisicaoCompra');
 const Produto = require('../models/Produto');
 const Obra = require('../models/Obra');
 const { getEscopoObra } = require('../middleware/obraContext');
+const { gerarExcelRequisicaoCompra } = require('../utils/excelDocumentos');
 
 const STATUS_META = {
   RASCUNHO: { label: 'Rascunho', bg: '#F1F5F9', color: '#475569', border: '#CBD5E1', icon: 'fa-file-pen' },
@@ -264,7 +264,7 @@ class CompraController {
   }
 
   /**
-   * Exporta uma Requisição de Compra individual para Excel (.xlsx)
+   * Exporta uma Requisição de Compra individual para Excel (.xlsx) corporativo estilizado
    */
   static async exportarExcel(req, res) {
     try {
@@ -273,52 +273,16 @@ class CompraController {
         return res.redirect('/compras?erro=' + encodeURIComponent('Requisição de compra não encontrada.'));
       }
 
-      const wb = XLSX.utils.book_new();
-      const resumo = [
-        ['FORMULÁRIO DE REQUISIÇÃO DE MATERIAIS'],
-        [],
-        ['Número da Requisição', requisicao.numero, 'Data da Solicitação', formatarDataBR(requisicao.data_solicitacao)],
-        ['Solicitante', requisicao.solicitante, 'Setor / Departamento', requisicao.setor || 'Campo / Obra'],
-        ['Centro de Custo / Obra', requisicao.centro_custo || requisicao.obra_nome || '-', 'Prioridade', (PRIORIDADE_META[requisicao.prioridade]?.label || requisicao.prioridade)],
-        ['Status', (STATUS_META[requisicao.status]?.label || requisicao.status), 'Nº Pedido ERP', requisicao.numero_pedido_erp || '-'],
-        ['Fornecedor', requisicao.fornecedor || '-', 'Canteiro / Obra', requisicao.obra_nome || '-'],
-        [],
-        ['ITENS REQUISITADOS'],
-        ['Item', 'Descrição do Produto / Material', 'Unidade', 'Solicitado', 'Em Estoque', 'Justificativa / Aplicação']
-      ];
-
-      (requisicao.itens || []).forEach(it => {
-        resumo.push([
-          it.codigo_item || '-',
-          it.descricao,
-          it.unidade || 'UN',
-          Number(it.quantidade_solicitada || 0),
-          Number(it.quantidade_estoque || 0),
-          it.justificativa || ''
-        ]);
+      const buffer = await gerarExcelRequisicaoCompra(requisicao, {
+        statusLabel: STATUS_META[requisicao.status]?.label || requisicao.status,
+        prioridadeLabel: PRIORIDADE_META[requisicao.prioridade]?.label || requisicao.prioridade,
+        dataSolicitacaoBR: formatarDataBR(requisicao.data_solicitacao)
       });
 
-      if (requisicao.observacoes) {
-        resumo.push([]);
-        resumo.push(['Observações Gerais:', requisicao.observacoes]);
-      }
-
-      const ws = XLSX.utils.aoa_to_sheet(resumo);
-      ws['!cols'] = [
-        { wch: 22 },
-        { wch: 44 },
-        { wch: 16 },
-        { wch: 14 },
-        { wch: 14 },
-        { wch: 36 }
-      ];
-      XLSX.utils.book_append_sheet(wb, ws, 'Requisicao_Compra');
-
-      const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
       const nomeArq = `${requisicao.numero.replace(/[^A-Za-z0-9_-]/g, '_')}.xlsx`;
       res.setHeader('Content-Disposition', `attachment; filename="${nomeArq}"`);
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      res.send(buffer);
+      res.send(Buffer.from(buffer));
     } catch (error) {
       console.error('Erro ao exportar Excel da Requisição de Compra:', error);
       res.redirect('/compras?erro=' + encodeURIComponent('Erro ao exportar planilha da requisição.'));
