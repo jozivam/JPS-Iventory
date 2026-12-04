@@ -670,7 +670,7 @@
             ? '/balcao'
             : pathname.startsWith('/colaboradores')
             ? '/colaboradores'
-            : (window.location.pathname === '/suprimentos' ? '/suprimentos' : '/produtos');
+            : '/produtos';
 
           const params = new URLSearchParams(
             window.location.pathname === destino ? window.location.search : (fields.return_query || '')

@@ -2,7 +2,15 @@ const xlsx = require('xlsx');
 const Colaborador = require('../models/Colaborador');
 const Movimentacao = require('../models/Movimentacao');
 
-function filtrarMovimentacoesFicha(movimentacoes = [], { busca, tipo, obra_id } = {}) {
+function normTextoBusca(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function filtrarMovimentacoesFicha(movimentacoes = [], { busca, produto_id, tipo, obra_id } = {}) {
   let lista = Array.isArray(movimentacoes) ? [...movimentacoes] : [];
 
   if (obra_id && String(obra_id).trim()) {
@@ -15,20 +23,45 @@ function filtrarMovimentacoesFicha(movimentacoes = [], { busca, tipo, obra_id } 
     lista = lista.filter(m => m.tipo === t);
   }
 
-  if (busca && String(busca).trim()) {
-    const b = String(busca).trim().toLowerCase();
+  if (produto_id && String(produto_id).trim()) {
+    const pid = String(produto_id).trim();
+    lista = lista.filter(m => String(m.produto_id) === pid);
+  } else if (busca && String(busca).trim()) {
+    const b = normTextoBusca(busca);
     lista = lista.filter(m =>
-      (m.produto_nome && m.produto_nome.toLowerCase().includes(b)) ||
-      (m.produto_sku && m.produto_sku.toLowerCase().includes(b)) ||
-      (m.motivo && m.motivo.toLowerCase().includes(b)) ||
-      (m.documento_ref && m.documento_ref.toLowerCase().includes(b)) ||
-      (m.responsavel && m.responsavel.toLowerCase().includes(b)) ||
-      (m.obra_nome && m.obra_nome.toLowerCase().includes(b)) ||
-      (m.almoxarifado_nome && m.almoxarifado_nome.toLowerCase().includes(b))
+      normTextoBusca([
+        m.produto_nome,
+        m.produto_sku,
+        m.motivo,
+        m.documento_ref,
+        m.responsavel,
+        m.obra_nome,
+        m.almoxarifado_nome
+      ].join(' ')).includes(b)
     );
   }
 
   return lista;
+}
+
+function extrairItensUnicosFicha(movimentacoes = []) {
+  const mapa = new Map();
+  (movimentacoes || []).forEach(m => {
+    if (!m.produto_id) return;
+    const pid = String(m.produto_id);
+    if (!mapa.has(pid)) {
+      mapa.set(pid, {
+        produto_id: m.produto_id,
+        nome: m.produto_nome || 'Item',
+        sku: m.produto_sku || '',
+        categoria: m.produto_categoria || 'Outros',
+        obra_nome: m.obra_nome || '',
+        totalRegistros: 0
+      });
+    }
+    mapa.get(pid).totalRegistros++;
+  });
+  return [...mapa.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 }
 
 function calcularPendenciasOutrasObras(emprestimosAtivos = [], obraAtivaId = null) {
@@ -79,7 +112,7 @@ class FichaController {
    */
   static async index(req, res) {
     try {
-      const { colaborador_id, busca, filtro_pendencia, tipo, obra_id, sucesso, erro } = req.query;
+      const { colaborador_id, busca, produto_id, filtro_pendencia, tipo, obra_id, sucesso, erro } = req.query;
 
       // 1. Lista todos os colaboradores (GLOBAL em toda a empresa!)
       const colaboradoresComResumo = await Colaborador.listarComResumoFicha();
@@ -100,6 +133,7 @@ class FichaController {
       let colaboradorIdAlvo = colaborador_id ? String(colaborador_id).trim() : null;
       let dadosFicha = null;
       let pendenciasOutrasObras = [];
+      let itensDaFicha = [];
 
       if (colaboradorIdAlvo) {
         dadosFicha = await Colaborador.getFicha(colaboradorIdAlvo);
@@ -107,7 +141,8 @@ class FichaController {
         pendenciasOutrasObras = calcularPendenciasOutrasObras(dadosFicha.emprestimosAtivos, obraAtivaId);
 
         if (dadosFicha && dadosFicha.movimentacoes) {
-          dadosFicha.movimentacoes = filtrarMovimentacoesFicha(dadosFicha.movimentacoes, { busca, tipo, obra_id });
+          itensDaFicha = extrairItensUnicosFicha(dadosFicha.movimentacoes);
+          dadosFicha.movimentacoes = filtrarMovimentacoesFicha(dadosFicha.movimentacoes, { busca, produto_id, tipo, obra_id });
         }
       }
 
@@ -119,12 +154,14 @@ class FichaController {
         estatisticasFicha: dadosFicha ? dadosFicha.estatisticasFicha : null,
         emprestimosAtivos: dadosFicha ? dadosFicha.emprestimosAtivos : [],
         movimentacoes: dadosFicha ? dadosFicha.movimentacoes : [],
+        itensDaFicha,
         resumoPorObra: dadosFicha ? (dadosFicha.resumoPorObra || []) : [],
         pendenciasOutrasObras,
         estatisticasGerais,
         filtros: {
           colaborador_id: colaboradorIdAlvo || '',
           busca: busca || '',
+          produto_id: produto_id || '',
           tipo: tipo || '',
           obra_id: obra_id || '',
           filtro_pendencia: filtro_pendencia || ''
@@ -149,10 +186,10 @@ class FichaController {
   static async pdf(req, res) {
     try {
       const colaboradorId = req.params.colaborador_id;
-      const { busca, tipo, obra_id, auto_print } = req.query;
+      const { busca, produto_id, tipo, obra_id, auto_print } = req.query;
 
       const dadosFicha = await Colaborador.getFicha(colaboradorId);
-      const movimentacoes = filtrarMovimentacoesFicha(dadosFicha.movimentacoes, { busca, tipo, obra_id });
+      const movimentacoes = filtrarMovimentacoesFicha(dadosFicha.movimentacoes, { busca, produto_id, tipo, obra_id });
 
       const tz = process.env.APP_TIMEZONE || 'America/Cuiaba';
       const agora = new Date();
@@ -191,14 +228,14 @@ class FichaController {
   static async exportarExcel(req, res) {
     try {
       const colaboradorId = req.params.colaborador_id;
-      const { busca, tipo, obra_id } = req.query;
+      const { busca, produto_id, tipo, obra_id } = req.query;
 
       const dadosFicha = await Colaborador.getFicha(colaboradorId);
       const colab = dadosFicha.colaborador;
       const est = dadosFicha.estatisticasFicha || {};
       const emprestimosAtivos = dadosFicha.emprestimosAtivos || [];
       const resumoPorObra = dadosFicha.resumoPorObra || [];
-      const movimentacoes = filtrarMovimentacoesFicha(dadosFicha.movimentacoes, { busca, tipo, obra_id });
+      const movimentacoes = filtrarMovimentacoesFicha(dadosFicha.movimentacoes, { busca, produto_id, tipo, obra_id });
 
       const wb = xlsx.utils.book_new();
       const addSheet = (nome, rows, widths) => {

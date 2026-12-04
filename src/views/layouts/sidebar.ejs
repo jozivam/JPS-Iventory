@@ -50,11 +50,6 @@
       <span>Inventário (Itens)</span>
     </a>
 
-    <a href="/suprimentos" class="nav-link <%= (typeof currentPage !== 'undefined' && currentPage === 'suprimentos') ? 'active' : '' %>" id="nav-suprimentos">
-      <i class="fa-solid fa-droplet"></i>
-      <span>Suprimentos</span>
-    </a>
-
     <a href="/balcao" class="nav-link <%= (typeof currentPage !== 'undefined' && currentPage === 'balcao') ? 'active' : '' %>" id="nav-balcao">
       <i class="fa-solid fa-store"></i>
       <span>Balcão</span>
@@ -78,11 +73,6 @@
     <a href="/relatorios" class="nav-link <%= (typeof currentPage !== 'undefined' && currentPage === 'relatorios') ? 'active' : '' %>" id="nav-relatorios">
       <i class="fa-solid fa-chart-column"></i>
       <span>Relatórios</span>
-    </a>
-
-    <a href="/conferencia" class="nav-link <%= (typeof currentPage !== 'undefined' && currentPage === 'conferencia') ? 'active' : '' %>" id="nav-conferencia">
-      <i class="fa-solid fa-file-circle-check"></i>
-      <span>Conferir Planilha</span>
     </a>
 
     <% if (typeof usuarioLogado !== 'undefined' && usuarioLogado && usuarioLogado.nivel_acesso === 'ADMIN') { %>

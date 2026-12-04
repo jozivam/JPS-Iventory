@@ -39,6 +39,7 @@
       <%
         const qsFicha = new URLSearchParams();
         if (filtros && filtros.busca) qsFicha.set('busca', filtros.busca);
+        if (filtros && filtros.produto_id) qsFicha.set('produto_id', filtros.produto_id);
         if (filtros && filtros.tipo) qsFicha.set('tipo', filtros.tipo);
         if (filtros && filtros.obra_id) qsFicha.set('obra_id', filtros.obra_id);
         const qsFichaStr = qsFicha.toString() ? '?' + qsFicha.toString() : '';
@@ -605,21 +606,17 @@
   </div>
 
   <!-- Barra de Filtros do Extrato da Ficha -->
-  <div class="table-card hide-on-print" style="padding: 1rem 1.25rem; margin-bottom: 1.25rem;">
-    <form action="/fichas" method="GET" style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; margin: 0;">
+  <div class="table-card hide-on-print" style="padding: 1rem 1.25rem; margin-bottom: 1.25rem; overflow: visible;">
+    <form id="form-filtro-extrato-ficha" action="/fichas" method="GET" style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; margin: 0;">
       <input type="hidden" name="colaborador_id" value="<%= colaboradorAtual.id %>">
+      <% if (filtros.obra_id) { %>
+        <input type="hidden" name="obra_id" value="<%= filtros.obra_id %>">
+      <% } %>
+      <input type="hidden" name="busca" id="ficha-extrato-busca-hidden" value="<%= filtros.busca %>">
 
-      <!-- Busca Rápida -->
-      <div style="flex: 1; min-width: 220px; position: relative;">
-        <i class="fa-solid fa-magnifying-glass" style="position: absolute; left: 1rem; top: 50%; transform: translateY(-50%); color: var(--text-dim);"></i>
-        <input 
-          type="text" 
-          name="busca" 
-          class="form-control" 
-          placeholder="Filtrar histórico por produto, SKU, motivo ou atendente..." 
-          value="<%= filtros.busca %>"
-          style="padding-left: 2.5rem; height: 40px;"
-        >
+      <!-- Pesquisa Inteligente de Produtos da Ficha -->
+      <div style="flex: 1; min-width: 240px;">
+        <div id="cb-ficha-produto-extrato"></div>
       </div>
 
       <!-- Filtro de Tipo -->
@@ -637,8 +634,8 @@
         <i class="fa-solid fa-filter"></i> Filtrar
       </button>
 
-      <% if (filtros.busca || filtros.tipo) { %>
-        <a href="/fichas?colaborador_id=<%= colaboradorAtual.id %>" class="btn btn-outline" style="height: 40px; padding: 0 0.9rem;" title="Limpar Filtros">
+      <% if (filtros.busca || filtros.produto_id || filtros.tipo) { %>
+        <a href="/fichas?colaborador_id=<%= colaboradorAtual.id %><%= filtros.obra_id ? '&obra_id=' + encodeURIComponent(filtros.obra_id) : '' %>" class="btn btn-outline" style="height: 40px; padding: 0 0.9rem;" title="Limpar Filtros">
           <i class="fa-solid fa-xmark"></i>
         </a>
       <% } %>
@@ -1207,6 +1204,68 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       }
     });
+  }
+
+  // Pesquisa Inteligente de Produtos do Extrato da Ficha do Colaborador
+  const elProdExtrato = document.getElementById('cb-ficha-produto-extrato');
+  const formExtrato = document.getElementById('form-filtro-extrato-ficha');
+  const hiddenBuscaExtrato = document.getElementById('ficha-extrato-busca-hidden');
+  const itensDaFicha = <%- JSON.stringify((typeof itensDaFicha !== 'undefined' && itensDaFicha) ? itensDaFicha : []) %>;
+  const prodIdInicial = <%- JSON.stringify((filtros && filtros.produto_id) ? String(filtros.produto_id) : '') %>;
+  const buscaLivreInicial = <%- JSON.stringify((filtros && filtros.busca) ? String(filtros.busca) : '') %>;
+
+  if (elProdExtrato && window.JpsSmartCombobox) {
+    let inicializandoFichaProd = true;
+    window.cbFichaProdutoExtrato = window.JpsSmartCombobox.create({
+      containerId: 'cb-ficha-produto-extrato',
+      inputName: 'produto_id',
+      placeholder: 'Digite parte do nome ou SKU do item na ficha (ex: mar, luva, broca)...',
+      iconClass: 'fa-solid fa-magnifying-glass',
+      height: '40px',
+      required: false,
+      initialValue: prodIdInicial,
+      emptyText: 'Nenhum item encontrado com esse termo — clique em Filtrar para buscar por motivo/O.S.',
+      items: itensDaFicha.map(it => ({
+        value: String(it.produto_id),
+        label: it.nome,
+        sublabel: [it.sku, it.categoria, it.obra_nome].filter(Boolean).join(' • '),
+        badge: `${it.totalRegistros} reg.`,
+        badgeStyle: 'background:#EEF2FF;color:#3730A3;border-color:#C7D2FE;',
+        searchText: `${it.nome} ${it.sku} ${it.categoria} ${it.obra_nome}`
+      })),
+      onSelect: (item) => {
+        if (inicializandoFichaProd) return;
+        if (item && item.value) {
+          if (hiddenBuscaExtrato) hiddenBuscaExtrato.value = '';
+          if (formExtrato) formExtrato.submit();
+        } else if (prodIdInicial || buscaLivreInicial) {
+          // Usuário clicou no X para limpar o filtro ativo -> recarrega extrato completo
+          if (hiddenBuscaExtrato) hiddenBuscaExtrato.value = '';
+          if (formExtrato) formExtrato.submit();
+        }
+      }
+    });
+    inicializandoFichaProd = false;
+
+    // Caso tenha vindo de uma busca livre (sem produto_id), exibe o termo no input visível
+    const visInput = elProdExtrato.querySelector('.jps-cb-input');
+    if (visInput && !prodIdInicial && buscaLivreInicial) {
+      visInput.value = buscaLivreInicial;
+      const clrBtn = elProdExtrato.querySelector('.jps-cb-clear');
+      if (clrBtn) clrBtn.style.display = 'flex';
+    }
+
+    // Se o usuário digitar texto livre e clicar em Filtrar sem escolher um item específico, envia como ?busca=
+    if (formExtrato && visInput) {
+      formExtrato.addEventListener('submit', () => {
+        const pidAtual = window.cbFichaProdutoExtrato ? window.cbFichaProdutoExtrato.getValue() : '';
+        if (!pidAtual && hiddenBuscaExtrato) {
+          hiddenBuscaExtrato.value = (visInput.value || '').trim();
+        } else if (pidAtual && hiddenBuscaExtrato) {
+          hiddenBuscaExtrato.value = '';
+        }
+      });
+    }
   }
 });
 </script>

@@ -18,8 +18,6 @@ const BalcaoController = require('../controllers/BalcaoController');
 const ColaboradorController = require('../controllers/ColaboradorController');
 const FichaController = require('../controllers/FichaController');
 const RelatorioController = require('../controllers/RelatorioController');
-const SuprimentoController = require('../controllers/SuprimentoController');
-const ConferenciaController = require('../controllers/ConferenciaController');
 const CompraController = require('../controllers/CompraController');
 const TransferenciaController = require('../controllers/TransferenciaController');
 const ObraController = require('../controllers/ObraController');
@@ -124,20 +122,14 @@ router.get('/fichas/:colaborador_id/exportar/excel', FichaController.exportarExc
 router.post('/fichas/:colaborador_id/assinatura', requireRole('ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'), FichaController.salvarAssinatura);
 router.get('/fichas/:colaborador_id', (req, res) => res.redirect('/fichas?colaborador_id=' + req.params.colaborador_id));
 
-// --- CONTROLE DE SUPRIMENTOS DO CANTEIRO ---
-router.get('/suprimentos', SuprimentoController.index);
-router.post('/suprimentos', requireRole('ADMIN', 'ALMOXARIFE'), SuprimentoController.store);
-router.post('/suprimentos/movimentar', requireRole('ADMIN', 'ALMOXARIFE', 'OPERADOR_FICHAS'), SuprimentoController.movimentar);
+// --- REDIRECIONAMENTOS DE MÓDULOS DESATIVADOS (compatibilidade com links/favoritos antigos) ---
+router.get('/suprimentos', (req, res) => res.redirect('/produtos?categoria=Suprimentos'));
+router.get('/conferencia', (req, res) => res.redirect('/produtos'));
 
 // --- CENTRAL DE RELATÓRIOS (GERENCIAL, OPERACIONAL, PDF & EXCEL) ---
 router.get('/relatorios', RelatorioController.index);
 router.get('/relatorios/pdf', RelatorioController.pdf);
 router.get('/relatorios/exportar/excel', RelatorioController.exportarExcel);
-
-// --- CONFERÊNCIA / COMPARAÇÃO INTELIGENTE DE PLANILHA DE INVENTÁRIO ---
-router.get('/conferencia', ConferenciaController.index);
-router.post('/conferencia/comparar', upload.single('planilha'), ConferenciaController.comparar);
-router.post('/conferencia/exportar/excel', ConferenciaController.exportarExcel);
 
 // --- COLABORADORES E USUÁRIOS DO SISTEMA ---
 router.get('/colaboradores', ColaboradorController.index);
