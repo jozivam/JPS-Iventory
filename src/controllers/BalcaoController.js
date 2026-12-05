@@ -2,6 +2,12 @@ const Produto = require('../models/Produto');
 const Movimentacao = require('../models/Movimentacao');
 const Colaborador = require('../models/Colaborador');
 const { getEscopoObra } = require('../middleware/obraContext');
+const {
+  gerarUrlFichaPublica,
+  normalizarTelefoneWhatsApp,
+  montarLinkWhatsApp,
+  montarMensagemMovimentacao
+} = require('../utils/fichaPublica');
 
 class BalcaoController {
   /**
@@ -11,25 +17,106 @@ class BalcaoController {
     try {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
       res.setHeader('Pragma', 'no-cache');
-      const { tipo, produto_id, colaborador_id, sucesso, erro } = req.query;
+      const { tipo, produto_id, colaborador_id, sucesso, erro, wa_mov } = req.query;
       const escopo = getEscopoObra(req);
 
-      const [produtos, emprestimosPendentes, movsRecentes, todosColaboradores] = await Promise.all([
+      const [produtos, emprestimosPendentesRaw, movsRecentes, todosColaboradores] = await Promise.all([
         Produto.findAll(escopo),
         Movimentacao.findEmprestimosPendentes(escopo),
         Movimentacao.findAll({ ...escopo, limite: 120 }),
         Colaborador.listarComResumoFicha()
       ]);
 
+      // Mapas rápidos para resolver telefone e link público da ficha de cada colaborador
+      const colabById = new Map();
+      const colabByNome = new Map();
+      (todosColaboradores || []).forEach(c => {
+        colabById.set(String(c.id), c);
+        if (c.nome) colabByNome.set(String(c.nome).trim().toLowerCase(), c);
+      });
+
+      const resolverColaboradorMov = (m) => {
+        if (!m) return null;
+        if (m.colaborador_id && colabById.has(String(m.colaborador_id))) {
+          return colabById.get(String(m.colaborador_id));
+        }
+        const nomeMov = String(m.colaborador || '').trim().toLowerCase();
+        if (nomeMov && nomeMov !== 'balcão' && nomeMov !== 'balcao' && colabByNome.has(nomeMov)) {
+          return colabByNome.get(nomeMov);
+        }
+        return null;
+      };
+
+      const enriquecerComWhatsApp = (m) => {
+        const colab = resolverColaboradorMov(m);
+        if (!colab) return { ...m, link_whatsapp: '', url_ficha_publica: '', tem_telefone_wa: false };
+        const urlFicha = gerarUrlFichaPublica(req, colab.id);
+        const linkWa = montarLinkWhatsApp(
+          colab.telefone,
+          montarMensagemMovimentacao({
+            colaboradorNome: colab.nome,
+            movimentacao: m,
+            totalEmAberto: colab.ferramentasEmAberto,
+            urlFicha
+          })
+        );
+        return {
+          ...m,
+          colaborador_id_resolvido: colab.id,
+          link_whatsapp: linkWa,
+          url_ficha_publica: urlFicha,
+          tem_telefone_wa: !!normalizarTelefoneWhatsApp(colab.telefone)
+        };
+      };
+
+      const emprestimosPendentes = (emprestimosPendentesRaw || []).map(enriquecerComWhatsApp);
+
       const hojeYMD = new Date().toISOString().split('T')[0];
       const movsHoje = (movsRecentes || []).filter(m => String(m.criado_em || '').startsWith(hojeYMD));
       const estatisticas = {
-        emprestimosAtivos: (emprestimosPendentes || []).length,
+        emprestimosAtivos: emprestimosPendentes.length,
         totalAtendimentosHoje: movsHoje.length,
         entradasHoje: movsHoje.filter(m => m.tipo === 'ENTRADA' || m.tipo === 'DEVOLUCAO').reduce((acc, m) => acc + Number(m.quantidade || 0), 0),
         saidasHoje: movsHoje.filter(m => m.tipo === 'SAIDA' || m.tipo === 'EMPRESTIMO').reduce((acc, m) => acc + Number(m.quantidade || 0), 0)
       };
-      const ultimosAtendimentos = (movsRecentes || []).slice(0, 10);
+      const ultimosAtendimentos = (movsRecentes || []).slice(0, 10).map(enriquecerComWhatsApp);
+
+      // Comprovante instantâneo de WhatsApp para o último lançamento (quando redirecionado com ?wa_mov=ID)
+      let waUltimoComprovante = null;
+      if (wa_mov) {
+        let movRecente = (movsRecentes || []).find(m => String(m.id) === String(wa_mov));
+        if (!movRecente) {
+          movRecente = await Movimentacao.findById(wa_mov).catch(() => null);
+        }
+        if (movRecente) {
+          const colab = resolverColaboradorMov(movRecente);
+          if (colab) {
+            const urlFicha = gerarUrlFichaPublica(req, colab.id);
+            const telNorm = normalizarTelefoneWhatsApp(colab.telefone);
+            waUltimoComprovante = {
+              movId: movRecente.id,
+              colaboradorId: colab.id,
+              colaboradorNome: colab.nome,
+              telefone: colab.telefone || '',
+              temTelefone: !!telNorm,
+              produtoNome: movRecente.produto_nome || 'Item',
+              tipo: movRecente.tipo,
+              quantidade: movRecente.quantidade,
+              unidade: movRecente.produto_unidade || 'UN',
+              urlFichaPublica: urlFicha,
+              linkWhatsapp: montarLinkWhatsApp(
+                colab.telefone,
+                montarMensagemMovimentacao({
+                  colaboradorNome: colab.nome,
+                  movimentacao: movRecente,
+                  totalEmAberto: colab.ferramentasEmAberto,
+                  urlFicha
+                })
+              )
+            };
+          }
+        }
+      }
 
       const colaboradores = (todosColaboradores || []).filter(c => c.status === 'ATIVO');
 
@@ -51,6 +138,7 @@ class BalcaoController {
         emprestimosPendentes,
         estatisticas,
         ultimosAtendimentos,
+        waUltimoComprovante,
         tipoPreSelecionado: tipo || 'SAIDA',
         produtoPreSelecionado,
         colaboradorPreSelecionado,
@@ -144,7 +232,8 @@ class BalcaoController {
         textoSucesso = `Operação de ${tipo} realizada com sucesso para "${resultado.produto_nome}"!`;
       }
 
-      res.redirect('/balcao?sucesso=' + encodeURIComponent(textoSucesso));
+      const qsWa = resultado && resultado.id ? `&wa_mov=${resultado.id}` : '';
+      res.redirect('/balcao?sucesso=' + encodeURIComponent(textoSucesso) + qsWa);
     } catch (error) {
       console.error('Erro ao processar atendimento no Balcão:', error);
       res.redirect('/balcao?erro=' + encodeURIComponent(error.message));
@@ -165,7 +254,8 @@ class BalcaoController {
         documento_ref: documento_ref ? documento_ref.trim() : null
       });
 
-      res.redirect('/balcao?sucesso=' + encodeURIComponent(`Devolução da ferramenta "${resultado.produto_nome}" confirmada com sucesso! O estoque foi restaurado (Saldo: ${resultado.novo_saldo}).`));
+      const qsWa = resultado && resultado.id ? `&wa_mov=${resultado.id}` : '';
+      res.redirect('/balcao?sucesso=' + encodeURIComponent(`Devolução da ferramenta "${resultado.produto_nome}" confirmada com sucesso! O estoque foi restaurado (Saldo: ${resultado.novo_saldo}).`) + qsWa);
     } catch (error) {
       console.error('Erro ao devolver empréstimo no Balcão:', error);
       res.redirect('/balcao?erro=' + encodeURIComponent(error.message));

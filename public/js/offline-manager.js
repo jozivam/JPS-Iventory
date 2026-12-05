@@ -676,7 +676,11 @@
             window.location.pathname === destino ? window.location.search : (fields.return_query || '')
           );
           params.delete('erro');
+          params.delete('wa_mov');
           params.set('sucesso', data.mensagem || 'Operação realizada com sucesso!');
+          if (destino === '/balcao' && data.wa_mov) {
+            params.set('wa_mov', String(data.wa_mov));
+          }
           window.location.replace(`${destino}?${params.toString()}`);
           return;
         }

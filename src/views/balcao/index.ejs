@@ -7,6 +7,41 @@
   </div>
 <% } %>
 
+<% if (typeof waUltimoComprovante !== 'undefined' && waUltimoComprovante) { %>
+  <div class="table-card" style="padding: 0.9rem 1.15rem; margin-bottom: 1.1rem; background: #F0FDF4; border: 1.5px solid #86EFAC; display: flex; align-items: center; justify-content: space-between; gap: 0.85rem; flex-wrap: wrap;">
+    <div style="display: flex; align-items: center; gap: 0.75rem; min-width: 220px;">
+      <div style="width: 40px; height: 40px; border-radius: 10px; background: #16A34A; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 1.3rem; flex-shrink: 0;">
+        <i class="fa-brands fa-whatsapp"></i>
+      </div>
+      <div>
+        <div style="font-weight: 800; color: #14532D; font-size: 0.9rem;">
+          Enviar comprovante para <%= waUltimoComprovante.colaboradorNome %>
+        </div>
+        <div style="font-size: 0.76rem; color: #166534;">
+          <%= waUltimoComprovante.quantidade %> <%= waUltimoComprovante.unidade %> de <strong><%= waUltimoComprovante.produtoNome %></strong>
+          <% if (waUltimoComprovante.temTelefone) { %>
+            • WhatsApp: <strong><%= waUltimoComprovante.telefone %></strong>
+          <% } else { %>
+            • <em>Sem telefone cadastrado (escolha o contato no WhatsApp)</em>
+          <% } %>
+        </div>
+      </div>
+    </div>
+
+    <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+      <a href="<%= waUltimoComprovante.linkWhatsapp %>" target="_blank" rel="noopener" class="btn btn-sm" style="background: #16A34A; color: #FFFFFF; border: none; font-weight: 700; padding: 0.5rem 0.9rem;">
+        <i class="fa-brands fa-whatsapp" style="font-size: 1rem;"></i> Enviar no WhatsApp
+      </a>
+      <button type="button" class="btn btn-outline btn-sm" style="background: #FFFFFF; color: #166534; border-color: #86EFAC; font-weight: 700;" onclick="copiarLinkFichaBalcao('<%= waUltimoComprovante.urlFichaPublica %>', this)" title="Copiar link externo da ficha deste colaborador">
+        <i class="fa-solid fa-link"></i> Copiar Link da Ficha
+      </button>
+      <a href="<%= waUltimoComprovante.urlFichaPublica %>" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="background: #FFFFFF; color: #0F172A; border-color: #CBD5E1; font-weight: 600;" title="Visualizar como o colaborador enxerga a ficha">
+        <i class="fa-solid fa-arrow-up-right-from-square"></i> Ver Ficha
+      </a>
+    </div>
+  </div>
+<% } %>
+
 <% if (typeof erro !== 'undefined' && erro) { %>
   <div class="alert alert-danger">
     <div><i class="fa-solid fa-circle-exclamation"></i> <%= erro %></div>
@@ -502,13 +537,20 @@
               </div>
             <% } %>
 
-            <!-- Botão de Devolução Rápida -->
-            <form action="/balcao/devolver/<%= emp.id %>" method="POST" onsubmit="return confirm('Confirmar a devolução de <%= emp.quantidade %>x <%= emp.produto_nome %> entregue por <%= emp.colaborador || emp.responsavel %>? O saldo será restaurado no inventário.')">
-              <input type="hidden" name="responsavel" value="<%= (typeof usuarioLogado !== 'undefined' && usuarioLogado) ? usuarioLogado.nome : '' %>">
-              <button type="submit" class="btn btn-sm" style="width: 100%; background: #059669; color: #ffffff; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 0.4rem; border: none; padding: 0.45rem;">
-                <i class="fa-solid fa-rotate-left"></i> Dar Baixa (Devolver ao Estoque)
-              </button>
-            </form>
+            <!-- Botão de Devolução Rápida + WhatsApp -->
+            <div style="display: flex; gap: 0.45rem; align-items: stretch;">
+              <form action="/balcao/devolver/<%= emp.id %>" method="POST" style="flex: 1; margin: 0;" onsubmit="return confirm('Confirmar a devolução de <%= emp.quantidade %>x <%= emp.produto_nome %> entregue por <%= emp.colaborador || emp.responsavel %>? O saldo será restaurado no inventário.')">
+                <input type="hidden" name="responsavel" value="<%= (typeof usuarioLogado !== 'undefined' && usuarioLogado) ? usuarioLogado.nome : '' %>">
+                <button type="submit" class="btn btn-sm" style="width: 100%; background: #059669; color: #ffffff; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 0.4rem; border: none; padding: 0.45rem;">
+                  <i class="fa-solid fa-rotate-left"></i> Dar Baixa (Devolver ao Estoque)
+                </button>
+              </form>
+              <% if (emp.link_whatsapp) { %>
+                <a href="<%= emp.link_whatsapp %>" target="_blank" rel="noopener" class="btn btn-sm" style="background: #16A34A; color: #ffffff; border: none; padding: 0.45rem 0.65rem; display: inline-flex; align-items: center; justify-content: center;" title="Enviar comprovante deste empréstimo e link da ficha no WhatsApp">
+                  <i class="fa-brands fa-whatsapp" style="font-size: 1rem;"></i>
+                </a>
+              <% } %>
+            </div>
 
           </div>
         <% }) %>
@@ -552,6 +594,7 @@
           <th>COLABORADOR / RESPONSÁVEL</th>
           <th>DATA & HORA</th>
           <th>DOC / NOTA</th>
+          <th style="text-align: center;">WHATSAPP</th>
         </tr>
       </thead>
       <tbody>
@@ -623,11 +666,20 @@
                   <span style="color: var(--text-dim);">-</span>
                 <% } %>
               </td>
+              <td style="text-align: center;">
+                <% if (m.link_whatsapp) { %>
+                  <a href="<%= m.link_whatsapp %>" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="color: #15803D; border-color: #86EFAC; background: #F0FDF4; padding: 0.25rem 0.55rem;" title="Enviar comprovante desta movimentação no WhatsApp do colaborador">
+                    <i class="fa-brands fa-whatsapp" style="font-size: 0.95rem;"></i>
+                  </a>
+                <% } else { %>
+                  <span style="color: var(--text-dim); font-size: 0.75rem;">-</span>
+                <% } %>
+              </td>
             </tr>
           <% }) %>
         <% } else { %>
           <tr>
-            <td colspan="7" style="text-align: center; padding: 2rem; color: var(--text-muted);">
+            <td colspan="8" style="text-align: center; padding: 2rem; color: var(--text-muted);">
               Nenhum atendimento registrado recentemente no balcão.
             </td>
           </tr>
@@ -685,7 +737,14 @@
 
           <div class="movement-mobile-footer">
             <span><i class="fa-solid fa-user"></i> <%= m.colaborador || m.responsavel %></span>
-            <span><i class="fa-regular fa-clock"></i> <span class="data-hora-local" data-timestamp="<%= m.criado_em %>"><%= formatDate(m.criado_em) %></span></span>
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+              <span><i class="fa-regular fa-clock"></i> <span class="data-hora-local" data-timestamp="<%= m.criado_em %>"><%= formatDate(m.criado_em) %></span></span>
+              <% if (m.link_whatsapp) { %>
+                <a href="<%= m.link_whatsapp %>" target="_blank" rel="noopener" style="display: inline-flex; align-items: center; gap: 0.25rem; background: #16A34A; color: #FFFFFF; padding: 0.2rem 0.55rem; border-radius: 6px; font-weight: 700; font-size: 0.72rem; text-decoration: none;" title="Enviar comprovante no WhatsApp">
+                  <i class="fa-brands fa-whatsapp"></i> Enviar
+                </a>
+              <% } %>
+            </div>
           </div>
         </div>
       <% }) %>
@@ -1616,6 +1675,24 @@
       if (dropdownColab) dropdownColab.style.display = 'none';
     }
   });
+
+  // Copia link público da ficha do colaborador para a área de transferência
+  function copiarLinkFichaBalcao(url, btn) {
+    if (!url) return;
+    const feedback = () => {
+      if (!btn) return;
+      const orig = btn.innerHTML;
+      btn.innerHTML = '<i class="fa-solid fa-check"></i> Link Copiado!';
+      setTimeout(() => { btn.innerHTML = orig; }, 2200);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(feedback).catch(() => {
+        window.prompt('Copie o link externo da ficha:', url);
+      });
+    } else {
+      window.prompt('Copie o link externo da ficha:', url);
+    }
+  }
 
   // Inicializa visual do tipo pré-selecionado
   window.addEventListener('DOMContentLoaded', () => {

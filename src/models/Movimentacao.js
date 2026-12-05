@@ -418,6 +418,7 @@ class Movimentacao {
       motivo: motivo || `Devolução de ferramenta emprestada (Ref: MOV-${String(id).padStart(4, '0')})`,
       responsavel: responsavel || 'Balcão de Atendimento',
       colaborador: emprestimo.colaborador || emprestimo.responsavel,
+      colaborador_id: emprestimo.colaborador_id || null,
       documento_ref: documento_ref || `DEV-MOV-${String(id).padStart(4, '0')}`,
       movimentacao_origem_id: id
     });

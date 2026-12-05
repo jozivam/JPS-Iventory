@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0F172A">
+  <title><%= typeof title !== 'undefined' ? title : 'Minha Ficha — JPS Almoxarifado' %></title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    :root {
+      --bg: #F1F5F9;
+      --surface: #FFFFFF;
+      --surface-soft: #F8FAFC;
+      --border: #E2E8F0;
+      --text-main: #0F172A;
+      --text-body: #334155;
+      --text-muted: #64748B;
+      --primary: #4F46E5;
+      --primary-soft: #EEF2FF;
+      --success: #059669;
+      --success-bg: #ECFDF5;
+      --success-border: #A7F3D0;
+      --warning: #B45309;
+      --warning-bg: #FFFBEB;
+      --warning-border: #FDE68A;
+      --danger: #DC2626;
+      --danger-bg: #FEF2F2;
+      --danger-border: #FECACA;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text-main);
+      line-height: 1.5;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .pub-topbar {
+      background: #0F172A;
+      color: #FFFFFF;
+      padding: 0.9rem 1rem;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.16);
+    }
+
+    .pub-topbar-inner {
+      max-width: 920px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+
+    .pub-brand {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      min-width: 0;
+    }
+
+    .pub-brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #4F46E5, #0EA5E9);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1rem;
+      color: #fff;
+      flex-shrink: 0;
+    }
+
+    .pub-brand-title {
+      font-weight: 800;
+      font-size: 0.95rem;
+      letter-spacing: -0.01em;
+    }
+
+    .pub-brand-sub {
+      font-size: 0.72rem;
+      color: #94A3B8;
+    }
+
+    .btn-print-pub {
+      background: rgba(255, 255, 255, 0.12);
+      color: #FFFFFF;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 8px;
+      padding: 0.45rem 0.8rem;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      white-space: nowrap;
+      font-family: inherit;
+    }
+
+    .btn-print-pub:hover { background: rgba(255, 255, 255, 0.2); }
+
+    .pub-container {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 1.15rem 1rem 2.5rem;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      margin-bottom: 1rem;
+      overflow: hidden;
+    }
+
+    .colab-header {
+      padding: 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    .colab-avatar {
+      width: 54px;
+      height: 54px;
+      border-radius: 14px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      border: 1.5px solid #C7D2FE;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.25rem;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    .colab-meta h1 {
+      font-size: 1.2rem;
+      font-weight: 800;
+      color: var(--text-main);
+      line-height: 1.25;
+    }
+
+    .colab-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-top: 0.35rem;
+    }
+
+    .tag-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.18rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      background: var(--surface-soft);
+      color: var(--text-body);
+      border: 1px solid var(--border);
+    }
+
+    .status-banner {
+      padding: 0.85rem 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      font-size: 0.86rem;
+      border-top: 1px solid var(--border);
+    }
+
+    .status-banner.pendente {
+      background: var(--warning-bg);
+      color: #92400E;
+      border-top-color: var(--warning-border);
+    }
+
+    .status-banner.regular {
+      background: var(--success-bg);
+      color: #065F46;
+      border-top-color: var(--success-border);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.9rem 1rem;
+    }
+
+    .kpi-label {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .kpi-val {
+      font-size: 1.45rem;
+      font-weight: 800;
+      margin-top: 0.15rem;
+      line-height: 1.2;
+    }
+
+    .section-head {
+      padding: 1rem 1.25rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .section-head h2 {
+      font-size: 0.96rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .badge-count {
+      font-size: 0.73rem;
+      font-weight: 700;
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+      background: var(--surface-soft);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+    }
+
+    .cautela-list {
+      padding: 1rem 1.25rem;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 0.75rem;
+    }
+
+    .cautela-item {
+      border: 1.5px solid var(--warning-border);
+      background: #FFFDF5;
+      border-radius: 10px;
+      padding: 0.85rem 0.95rem;
+    }
+
+    .cautela-item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.5rem;
+    }
+
+    .cautela-item-name {
+      font-weight: 700;
+      font-size: 0.9rem;
+      color: var(--text-main);
+    }
+
+    .cautela-qty {
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: var(--warning);
+      background: #FEF3C7;
+      border: 1px solid #FCD34D;
+      padding: 0.15rem 0.5rem;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+
+    .cautela-meta {
+      margin-top: 0.4rem;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .filter-bar {
+      padding: 0.85rem 1.25rem;
+      background: var(--surface-soft);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+
+    .search-box {
+      position: relative;
+    }
+
+    .search-box i {
+      position: absolute;
+      left: 0.85rem;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-muted);
+      font-size: 0.85rem;
+    }
+
+    .search-input {
+      width: 100%;
+      height: 40px;
+      padding: 0 0.9rem 0 2.35rem;
+      border: 1.5px solid var(--border);
+      border-radius: 9px;
+      font-size: 0.88rem;
+      font-family: inherit;
+      background: #FFFFFF;
+      color: var(--text-main);
+    }
+
+    .search-input:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+    }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+
+    .chip-btn {
+      border: 1px solid var(--border);
+      background: #FFFFFF;
+      color: var(--text-body);
+      padding: 0.3rem 0.7rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      transition: all 0.15s ease;
+    }
+
+    .chip-btn.ativo {
+      background: var(--primary);
+      color: #FFFFFF;
+      border-color: var(--primary);
+    }
+
+    .mov-list {
+      padding: 0.85rem 1.25rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+
+    .mov-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem 1rem;
+      background: #FFFFFF;
+    }
+
+    .mov-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.5rem;
+      margin-bottom: 0.35rem;
+    }
+
+    .mov-prod {
+      font-weight: 700;
+      font-size: 0.92rem;
+      color: var(--text-main);
+    }
+
+    .mov-sku {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.73rem;
+      color: var(--text-muted);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.18rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .pill-saida { background: #FEE2E2; color: #B91C1C; }
+    .pill-emprestimo { background: #FEF3C7; color: #B45309; }
+    .pill-devolucao { background: #D1FAE5; color: #047857; }
+    .pill-troca { background: #EDE9FE; color: #6D28D9; }
+    .pill-entrada { background: #D1FAE5; color: #047857; }
+
+    .mov-mid {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      font-size: 0.8rem;
+      color: var(--text-body);
+      margin-top: 0.35rem;
+    }
+
+    .mov-bottom {
+      margin-top: 0.5rem;
+      padding-top: 0.45rem;
+      border-top: 1px dashed var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      font-size: 0.73rem;
+      color: var(--text-muted);
+    }
+
+    .pub-footer {
+      text-align: center;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      margin-top: 1.25rem;
+      padding: 0 0.5rem;
+    }
+
+    .erro-box {
+      max-width: 480px;
+      margin: 4rem auto;
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 2.25rem 1.5rem;
+      text-align: center;
+      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+    }
+
+    @media (max-width: 600px) {
+      .kpi-grid { grid-template-columns: 1fr 1fr; }
+      .kpi-grid .kpi-card:last-child { grid-column: 1 / -1; }
+      .colab-header, .section-head, .cautela-list, .filter-bar, .mov-list { padding-left: 0.9rem; padding-right: 0.9rem; }
+      .pub-brand-sub { display: none; }
+    }
+
+    @media print {
+      body { background: #FFFFFF; }
+      .pub-topbar, .filter-bar, .btn-print-pub { display: none !important; }
+      .pub-container { max-width: 100%; padding: 0; }
+      .card, .kpi-card, .mov-card, .cautela-item { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <header class="pub-topbar">
+    <div class="pub-topbar-inner">
+      <div class="pub-brand">
+        <div class="pub-brand-icon">
+          <i class="fa-solid fa-cube"></i>
+        </div>
+        <div>
+          <div class="pub-brand-title">JPS Almoxarifado</div>
+          <div class="pub-brand-sub">Extrato Digital da Ficha • Somente Leitura</div>
+        </div>
+      </div>
+      <% if (colaborador) { %>
+        <button type="button" class="btn-print-pub" onclick="window.print()">
+          <i class="fa-solid fa-print"></i> Imprimir / PDF
+        </button>
+      <% } %>
+    </div>
+  </header>
+
+  <main class="pub-container">
+    <% if (!colaborador) { %>
+      <div class="erro-box">
+        <div style="width: 60px; height: 60px; border-radius: 50%; background: #FEE2E2; color: #DC2626; display: flex; align-items: center; justify-content: center; font-size: 1.6rem; margin: 0 auto 1rem;">
+          <i class="fa-solid fa-link-slash"></i>
+        </div>
+        <h1 style="font-size: 1.15rem; font-weight: 800; margin-bottom: 0.45rem;">Link da Ficha Inválido</h1>
+        <p style="font-size: 0.88rem; color: var(--text-muted);">
+          <%= erro || 'Não foi possível localizar esta ficha. Solicite um novo link atualizado ao responsável do almoxarifado.' %>
+        </p>
+      </div>
+    <% } else { %>
+      <%
+        const iniciais = colaborador.nome
+          ? colaborador.nome.trim().split(/\s+/).map(p => p[0]).slice(0, 2).join('').toUpperCase()
+          : 'CL';
+        const qtdEmAberto = (emprestimosAtivos || []).length;
+      %>
+
+      <!-- Cartão de Identificação -->
+      <section class="card">
+        <div class="colab-header">
+          <div class="colab-avatar"><%= iniciais %></div>
+          <div class="colab-meta" style="flex: 1; min-width: 200px;">
+            <h1><%= colaborador.nome %></h1>
+            <div class="colab-tags">
+              <% if (colaborador.cargo) { %>
+                <span class="tag-pill"><i class="fa-solid fa-briefcase"></i> <%= colaborador.cargo %></span>
+              <% } %>
+              <% if (colaborador.departamento) { %>
+                <span class="tag-pill"><i class="fa-solid fa-building"></i> <%= colaborador.departamento %></span>
+              <% } %>
+              <% if (colaborador.matricula) { %>
+                <span class="tag-pill"><i class="fa-solid fa-id-badge"></i> Mat. <%= colaborador.matricula %></span>
+              <% } %>
+            </div>
+          </div>
+          <div style="font-size: 0.72rem; color: var(--text-muted); text-align: right;">
+            <div><i class="fa-regular fa-clock"></i> Atualizado em</div>
+            <strong style="color: var(--text-body);"><%= atualizadoEm %></strong>
+          </div>
+        </div>
+
+        <div class="status-banner <%= qtdEmAberto > 0 ? 'pendente' : 'regular' %>">
+          <i class="fa-solid <%= qtdEmAberto > 0 ? 'fa-triangle-exclamation' : 'fa-circle-check' %>" style="font-size: 1.15rem; flex-shrink: 0;"></i>
+          <div>
+            <% if (qtdEmAberto > 0) { %>
+              <strong>Cautela Ativa:</strong> você possui <strong><%= qtdEmAberto %> ferramenta(s)/item(ns)</strong> emprestado(s) em aberto aguardando devolução.
+            <% } else { %>
+              <strong>Situação Regular:</strong> nenhuma ferramenta emprestada em aberto na sua ficha no momento.
+            <% } %>
+          </div>
+        </div>
+      </section>
+
+      <!-- KPIs rápidos -->
+      <section class="kpi-grid">
+        <div class="kpi-card" style="border-left: 4px solid <%= qtdEmAberto > 0 ? '#F59E0B' : '#10B981' %>;">
+          <div class="kpi-label">Em Aberto (Cautela)</div>
+          <div class="kpi-val" style="color: <%= qtdEmAberto > 0 ? '#B45309' : '#059669' %>;"><%= qtdEmAberto %></div>
+        </div>
+        <div class="kpi-card" style="border-left: 4px solid #EF4444;">
+          <div class="kpi-label">Retiradas / Consumo</div>
+          <div class="kpi-val" style="color: #B91C1C;"><%= estatisticasFicha ? estatisticasFicha.totalSaidas : 0 %></div>
+        </div>
+        <div class="kpi-card" style="border-left: 4px solid #4F46E5;">
+          <div class="kpi-label">Total de Registros</div>
+          <div class="kpi-val" style="color: #4338CA;"><%= (movimentacoes || []).length %></div>
+        </div>
+      </section>
+
+      <!-- Ferramentas / Cautelas em Aberto -->
+      <section class="card">
+        <div class="section-head">
+          <h2><i class="fa-solid fa-hand-holding-hand" style="color: #F59E0B;"></i> Itens em Aberto com Você</h2>
+          <span class="badge-count" style="<%= qtdEmAberto > 0 ? 'background:#FEF3C7;color:#B45309;border-color:#FCD34D;' : 'background:#D1FAE5;color:#047857;border-color:#A7F3D0;' %>">
+            <%= qtdEmAberto %> pendente(s)
+          </span>
+        </div>
+
+        <% if (qtdEmAberto > 0) { %>
+          <div class="cautela-list">
+            <% emprestimosAtivos.forEach(emp => { %>
+              <div class="cautela-item">
+                <div class="cautela-item-top">
+                  <div class="cautela-item-name"><%= emp.produto_nome %></div>
+                  <span class="cautela-qty"><%= emp.quantidade %> <%= emp.produto_unidade || 'UN' %></span>
+                </div>
+                <div class="cautela-meta">
+                  <% if (emp.produto_sku) { %>
+                    <span><i class="fa-solid fa-barcode"></i> <%= emp.produto_sku %></span>
+                  <% } %>
+                  <span><i class="fa-regular fa-calendar"></i> <%= formatarDataHoraBR(emp.criado_em) %></span>
+                  <% if (emp.obra_nome) { %>
+                    <span><i class="fa-solid fa-helmet-safety"></i> <%= emp.obra_nome %></span>
+                  <% } %>
+                </div>
+                <% if (emp.motivo) { %>
+                  <div style="margin-top: 0.4rem; font-size: 0.76rem; color: #78350F; font-style: italic;">
+                    "<%= emp.motivo %>"
+                  </div>
+                <% } %>
+              </div>
+            <% }) %>
+          </div>
+        <% } else { %>
+          <div style="padding: 1.15rem 1.25rem; font-size: 0.86rem; color: var(--text-muted); display: flex; align-items: center; gap: 0.6rem;">
+            <i class="fa-solid fa-check-double" style="color: #10B981;"></i>
+            Nenhum item emprestado pendente de devolução.
+          </div>
+        <% } %>
+      </section>
+
+      <!-- Extrato de Movimentações -->
+      <section class="card">
+        <div class="section-head">
+          <h2><i class="fa-solid fa-list-check" style="color: var(--primary);"></i> Histórico de Movimentações</h2>
+          <span class="badge-count" id="pub-contador-movs"><%= (movimentacoes || []).length %> registro(s)</span>
+        </div>
+
+        <% if (movimentacoes && movimentacoes.length > 0) { %>
+          <div class="filter-bar">
+            <div class="search-box">
+              <i class="fa-solid fa-magnifying-glass"></i>
+              <input type="text" id="pub-busca-input" class="search-input" placeholder="Buscar item, código SKU, obra ou observação..." autocomplete="off">
+            </div>
+            <div class="chip-row" id="pub-chips-tipo">
+              <button type="button" class="chip-btn ativo" data-tipo="">Todos</button>
+              <button type="button" class="chip-btn" data-tipo="EMPRESTIMO">Empréstimos</button>
+              <button type="button" class="chip-btn" data-tipo="SAIDA">Saídas / Retiradas</button>
+              <button type="button" class="chip-btn" data-tipo="DEVOLUCAO">Devoluções</button>
+              <button type="button" class="chip-btn" data-tipo="TROCA">Trocas</button>
+            </div>
+          </div>
+
+          <div class="mov-list" id="pub-mov-list">
+            <% movimentacoes.forEach(m => { %>
+              <%
+                const tipoNorm = String(m.tipo || '').toUpperCase();
+                const pillClass = tipoNorm === 'SAIDA'
+                  ? 'pill-saida'
+                  : tipoNorm === 'EMPRESTIMO'
+                  ? 'pill-emprestimo'
+                  : tipoNorm === 'DEVOLUCAO'
+                  ? 'pill-devolucao'
+                  : tipoNorm === 'TROCA'
+                  ? 'pill-troca'
+                  : 'pill-entrada';
+                const tipoTxt = tipoNorm === 'SAIDA'
+                  ? 'Saída / Retirada'
+                  : tipoNorm === 'EMPRESTIMO'
+                  ? 'Empréstimo'
+                  : tipoNorm === 'DEVOLUCAO'
+                  ? 'Devolução'
+                  : tipoNorm === 'TROCA'
+                  ? 'Troca'
+                  : 'Entrada';
+                const buscaBlob = [m.produto_nome, m.produto_sku, m.motivo, m.obra_nome, m.documento_ref, m.responsavel].filter(Boolean).join(' ').toLowerCase();
+              %>
+              <article class="mov-card" data-tipo="<%= tipoNorm %>" data-busca="<%= buscaBlob %>">
+                <div class="mov-top">
+                  <div>
+                    <div class="mov-prod"><%= m.produto_nome %></div>
+                    <div class="mov-sku">
+                      <%= m.produto_sku || '' %>
+                      <% if (m.id) { %> • MOV-<%= String(m.id).padStart(4, '0') %><% } %>
+                    </div>
+                  </div>
+                  <span class="pill <%= pillClass %>"><%= tipoTxt %></span>
+                </div>
+
+                <div class="mov-mid">
+                  <div>
+                    <strong style="font-size: 0.95rem; color: <%= (tipoNorm === 'SAIDA' || tipoNorm === 'EMPRESTIMO') ? '#DC2626' : '#059669' %>;">
+                      <%= (tipoNorm === 'SAIDA' || tipoNorm === 'EMPRESTIMO') ? '-' : '+' %><%= m.quantidade %> <%= m.produto_unidade || 'UN' %>
+                    </strong>
+                    <% if (tipoNorm === 'EMPRESTIMO') { %>
+                      <span style="margin-left: 0.4rem; font-size: 0.72rem; font-weight: 700; color: <%= m.status_emprestimo === 'PENDENTE' ? '#B45309' : '#059669' %>;">
+                        (<%= m.status_emprestimo === 'PENDENTE' ? 'Em aberto' : 'Devolvido' %>)
+                      </span>
+                    <% } %>
+                  </div>
+                  <% if (m.obra_nome) { %>
+                    <span class="tag-pill" style="background: #F0FDFA; color: #0F766E; border-color: #99F6E4;">
+                      <i class="fa-solid fa-helmet-safety"></i> <%= m.obra_nome %>
+                    </span>
+                  <% } %>
+                </div>
+
+                <% if (m.motivo) { %>
+                  <div style="margin-top: 0.35rem; font-size: 0.79rem; color: var(--text-body);">
+                    <%= m.motivo %>
+                  </div>
+                <% } %>
+
+                <div class="mov-bottom">
+                  <span><i class="fa-regular fa-clock"></i> <%= formatarDataHoraBR(m.criado_em) %></span>
+                  <span>Atendente: <strong><%= m.responsavel || 'Almoxarife' %></strong></span>
+                </div>
+              </article>
+            <% }) %>
+          </div>
+
+          <div id="pub-sem-resultados" style="display: none; text-align: center; padding: 2rem 1rem; color: var(--text-muted); font-size: 0.86rem;">
+            Nenhuma movimentação encontrada para o filtro selecionado.
+          </div>
+        <% } else { %>
+          <div style="padding: 2rem 1.25rem; text-align: center; color: var(--text-muted); font-size: 0.88rem;">
+            Nenhuma movimentação registrada na sua ficha até o momento.
+          </div>
+        <% } %>
+      </section>
+
+      <footer class="pub-footer">
+        <p><strong>JPS Almoxarifado</strong> — Consulta digital exclusiva e somente leitura.</p>
+        <p style="margin-top: 0.2rem;">Em caso de dúvida ou divergência em algum lançamento, procure o responsável pelo almoxarifado.</p>
+      </footer>
+    <% } %>
+  </main>
+
+  <script>
+    (function () {
+      const inputBusca = document.getElementById('pub-busca-input');
+      const chipsWrap = document.getElementById('pub-chips-tipo');
+      const cards = Array.from(document.querySelectorAll('#pub-mov-list .mov-card'));
+      const contador = document.getElementById('pub-contador-movs');
+      const vazio = document.getElementById('pub-sem-resultados');
+      if (!cards.length) return;
+
+      let tipoAtual = '';
+
+      function norm(s) {
+        return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+      }
+
+      function aplicarFiltro() {
+        const termo = norm(inputBusca ? inputBusca.value : '');
+        let visiveis = 0;
+        cards.forEach((card) => {
+          const okTipo = !tipoAtual || card.dataset.tipo === tipoAtual;
+          const okBusca = !termo || norm(card.dataset.busca).includes(termo);
+          const show = okTipo && okBusca;
+          card.style.display = show ? '' : 'none';
+          if (show) visiveis++;
+        });
+        if (contador) contador.textContent = visiveis + ' registro(s)';
+        if (vazio) vazio.style.display = visiveis === 0 ? 'block' : 'none';
+      }
+
+      if (inputBusca) inputBusca.addEventListener('input', aplicarFiltro);
+
+      if (chipsWrap) {
+        chipsWrap.addEventListener('click', (e) => {
+          const btn = e.target.closest('.chip-btn');
+          if (!btn) return;
+          chipsWrap.querySelectorAll('.chip-btn').forEach((b) => b.classList.remove('ativo'));
+          btn.classList.add('ativo');
+          tipoAtual = btn.dataset.tipo || '';
+          aplicarFiltro();
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

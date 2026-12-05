@@ -25,13 +25,14 @@ const OfflineSyncController = require('../controllers/OfflineSyncController');
 const { requireAuth, requireRole } = require('../middleware/auth');
 
 // =========================================================================
-// ROTAS PÚBLICAS (Autenticação e Ping de Conectividade)
+// ROTAS PÚBLICAS (Autenticação, Ping de Conectividade e Ficha Externa)
 // =========================================================================
 router.get('/login', AuthController.showLogin);
 router.post('/login', AuthController.login);
 router.get('/logout', AuthController.logout);
 router.post('/logout', AuthController.logout);
 router.get('/api/offline/ping', OfflineSyncController.ping);
+router.get('/minha-ficha/:token', FichaController.publica);
 
 // =========================================================================
 // BARREIRA DE AUTENTICAÇÃO: TODAS AS ROTAS ABAIXO EXIGEM USUÁRIO AUTORIZADO

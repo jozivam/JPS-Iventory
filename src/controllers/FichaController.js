@@ -1,6 +1,14 @@
 const xlsx = require('xlsx');
 const Colaborador = require('../models/Colaborador');
 const Movimentacao = require('../models/Movimentacao');
+const {
+  validarTokenFicha,
+  gerarUrlFichaPublica,
+  normalizarTelefoneWhatsApp,
+  montarLinkWhatsApp,
+  montarMensagemMovimentacao,
+  montarMensagemResumoFicha
+} = require('../utils/fichaPublica');
 
 function normTextoBusca(str) {
   return String(str || '')
@@ -134,15 +142,60 @@ class FichaController {
       let dadosFicha = null;
       let pendenciasOutrasObras = [];
       let itensDaFicha = [];
+      let urlFichaPublica = '';
+      let linkWhatsappFicha = '';
+      let telefoneWhatsappValido = false;
 
       if (colaboradorIdAlvo) {
         dadosFicha = await Colaborador.getFicha(colaboradorIdAlvo);
         const obraAtivaId = req.contextoObra ? req.contextoObra.obraId : null;
         pendenciasOutrasObras = calcularPendenciasOutrasObras(dadosFicha.emprestimosAtivos, obraAtivaId);
 
-        if (dadosFicha && dadosFicha.movimentacoes) {
-          itensDaFicha = extrairItensUnicosFicha(dadosFicha.movimentacoes);
-          dadosFicha.movimentacoes = filtrarMovimentacoesFicha(dadosFicha.movimentacoes, { busca, produto_id, tipo, obra_id });
+        if (dadosFicha && dadosFicha.colaborador) {
+          const colab = dadosFicha.colaborador;
+          const totalEmAberto = (dadosFicha.emprestimosAtivos || []).length;
+          urlFichaPublica = gerarUrlFichaPublica(req, colab.id);
+          telefoneWhatsappValido = !!normalizarTelefoneWhatsApp(colab.telefone);
+          linkWhatsappFicha = montarLinkWhatsApp(
+            colab.telefone,
+            montarMensagemResumoFicha({
+              colaborador: colab,
+              emprestimosAtivos: dadosFicha.emprestimosAtivos || [],
+              urlFicha: urlFichaPublica
+            })
+          );
+
+          if (dadosFicha.emprestimosAtivos) {
+            dadosFicha.emprestimosAtivos = dadosFicha.emprestimosAtivos.map(emp => ({
+              ...emp,
+              link_whatsapp: montarLinkWhatsApp(
+                colab.telefone,
+                montarMensagemMovimentacao({
+                  colaboradorNome: colab.nome,
+                  movimentacao: emp,
+                  totalEmAberto,
+                  urlFicha: urlFichaPublica
+                })
+              )
+            }));
+          }
+
+          if (dadosFicha.movimentacoes) {
+            itensDaFicha = extrairItensUnicosFicha(dadosFicha.movimentacoes);
+            dadosFicha.movimentacoes = filtrarMovimentacoesFicha(dadosFicha.movimentacoes, { busca, produto_id, tipo, obra_id })
+              .map(m => ({
+                ...m,
+                link_whatsapp: montarLinkWhatsApp(
+                  colab.telefone,
+                  montarMensagemMovimentacao({
+                    colaboradorNome: colab.nome,
+                    movimentacao: m,
+                    totalEmAberto,
+                    urlFicha: urlFichaPublica
+                  })
+                )
+              }));
+          }
         }
       }
 
@@ -158,6 +211,9 @@ class FichaController {
         resumoPorObra: dadosFicha ? (dadosFicha.resumoPorObra || []) : [],
         pendenciasOutrasObras,
         estatisticasGerais,
+        urlFichaPublica,
+        linkWhatsappFicha,
+        telefoneWhatsappValido,
         filtros: {
           colaborador_id: colaboradorIdAlvo || '',
           busca: busca || '',
@@ -360,6 +416,65 @@ class FichaController {
       return res.status(400).json({
         sucesso: false,
         erro: error.message || 'Falha ao salvar assinatura digital.'
+      });
+    }
+  }
+
+  /**
+   * Visualização Externa Pública (Somente Leitura) da Ficha do Colaborador
+   * Acessada pelo link enviado no WhatsApp: /minha-ficha/:token
+   */
+  static async publica(req, res) {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+
+    try {
+      const colaboradorId = validarTokenFicha(req.params.token);
+      if (!colaboradorId) {
+        return res.status(404).render('fichas/publica', {
+          title: 'Link Inválido — JPS Almoxarifado',
+          colaborador: null,
+          estatisticasFicha: null,
+          emprestimosAtivos: [],
+          movimentacoes: [],
+          atualizadoEm: formatarDataHoraBR(new Date().toISOString()),
+          formatarDataHoraBR,
+          erro: 'Este link de ficha é inválido ou expirou. Peça um link atualizado ao almoxarife.'
+        });
+      }
+
+      const dadosFicha = await Colaborador.getFicha(colaboradorId);
+      const colabSeguro = {
+        id: dadosFicha.colaborador.id,
+        nome: dadosFicha.colaborador.nome,
+        matricula: dadosFicha.colaborador.matricula || '',
+        cargo: dadosFicha.colaborador.cargo || '',
+        departamento: dadosFicha.colaborador.departamento || '',
+        status: dadosFicha.colaborador.status || 'ATIVO'
+      };
+
+      return res.render('fichas/publica', {
+        title: `Minha Ficha — ${colabSeguro.nome} | JPS Almoxarifado`,
+        colaborador: colabSeguro,
+        estatisticasFicha: dadosFicha.estatisticasFicha || null,
+        emprestimosAtivos: dadosFicha.emprestimosAtivos || [],
+        movimentacoes: dadosFicha.movimentacoes || [],
+        atualizadoEm: formatarDataHoraBR(new Date().toISOString()),
+        formatarDataHoraBR,
+        erro: null
+      });
+    } catch (error) {
+      console.error('Erro ao exibir ficha pública:', error);
+      return res.status(404).render('fichas/publica', {
+        title: 'Ficha Indisponível — JPS Almoxarifado',
+        colaborador: null,
+        estatisticasFicha: null,
+        emprestimosAtivos: [],
+        movimentacoes: [],
+        atualizadoEm: formatarDataHoraBR(new Date().toISOString()),
+        formatarDataHoraBR,
+        erro: 'Não foi possível carregar esta ficha no momento.'
       });
     }
   }

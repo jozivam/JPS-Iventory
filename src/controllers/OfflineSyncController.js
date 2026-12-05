@@ -108,6 +108,7 @@ class OfflineSyncController {
         return res.json({
           ok: true,
           mensagem: `${tipo} de ${qtd} UN de "${resultado.produto_nome}" sincronizada (Saldo: ${resultado.novo_saldo}).`,
+          wa_mov: resultado.id || null,
           dados: resultado
         });
       }
@@ -125,6 +126,7 @@ class OfflineSyncController {
         return res.json({
           ok: true,
           mensagem: `Devolução de "${resultado.produto_nome}" sincronizada (Saldo: ${resultado.novo_saldo}).`,
+          wa_mov: resultado.id || null,
           dados: resultado
         });
       }

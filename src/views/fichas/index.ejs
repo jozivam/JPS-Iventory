@@ -48,6 +48,21 @@
         <i class="fa-solid fa-cart-plus"></i> Novo Lançamento no Balcão
       </a>
 
+      <% if (typeof linkWhatsappFicha !== 'undefined' && linkWhatsappFicha) { %>
+        <a href="<%= linkWhatsappFicha %>" target="_blank" rel="noopener" class="btn" style="background: #16A34A; color: #FFFFFF; border: none; font-weight: 700;" title="<%= (typeof telefoneWhatsappValido !== 'undefined' && telefoneWhatsappValido) ? ('Enviar resumo e link da ficha no WhatsApp (' + colaboradorAtual.telefone + ')') : 'Sem telefone cadastrado — abrirá o WhatsApp para escolher o contato' %>">
+          <i class="fa-brands fa-whatsapp" style="font-size: 1rem;"></i> Enviar Ficha no WhatsApp
+        </a>
+      <% } %>
+
+      <% if (typeof urlFichaPublica !== 'undefined' && urlFichaPublica) { %>
+        <button type="button" class="btn btn-outline" style="color: #0F766E; border-color: #99F6E4; background: #F0FDFA; font-weight: 700;" onclick="copiarLinkFichaPublica('<%= urlFichaPublica %>', this)" title="Copiar link de visualização externa desta ficha (somente leitura)">
+          <i class="fa-solid fa-link"></i> Copiar Link Externo
+        </button>
+        <a href="<%= urlFichaPublica %>" target="_blank" rel="noopener" class="btn btn-outline" style="padding: 0 0.7rem;" title="Abrir prévia da Ficha Externa (como o colaborador vê no celular)">
+          <i class="fa-solid fa-arrow-up-right-from-square"></i>
+        </a>
+      <% } %>
+
       <a href="/fichas/<%= colaboradorAtual.id %>/exportar/excel<%= qsFichaStr %>" class="btn btn-outline" style="color: #047857; border-color: #A7F3D0; font-weight: 700;" title="Exportar Ficha Individual em Planilha Excel (.xlsx)">
         <i class="fa-solid fa-file-excel"></i> Exportar Excel
       </a>
@@ -585,8 +600,13 @@
               </div>
             </div>
 
-            <div class="hide-on-print">
-              <form action="/balcao/devolver/<%= emp.id %>" method="POST" onsubmit="return confirm('Confirmar devolução desta ferramenta ao estoque físico?')">
+            <div class="hide-on-print" style="display: flex; align-items: center; gap: 0.4rem;">
+              <% if (emp.link_whatsapp) { %>
+                <a href="<%= emp.link_whatsapp %>" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="color: #15803D; border-color: #86EFAC; background: #F0FDF4; padding: 0.35rem 0.55rem;" title="Enviar comprovante deste item no WhatsApp">
+                  <i class="fa-brands fa-whatsapp" style="font-size: 0.95rem;"></i>
+                </a>
+              <% } %>
+              <form action="/balcao/devolver/<%= emp.id %>" method="POST" style="margin: 0;" onsubmit="return confirm('Confirmar devolução desta ferramenta ao estoque físico?')">
                 <button type="submit" class="btn btn-outline btn-sm" style="color: #0891B2; border-color: #A5F3FC; font-weight: 700; font-size: 0.75rem; white-space: nowrap;">
                   <i class="fa-solid fa-rotate-left"></i> Devolver
                 </button>
@@ -665,6 +685,7 @@
             <th>ATENDENTE</th>
             <th>MOTIVO / FINALIDADE</th>
             <th>SITUAÇÃO / CAUTELA</th>
+            <th class="hide-on-print" style="text-align: center;">ENVIAR</th>
           </tr>
         </thead>
         <tbody>
@@ -776,11 +797,22 @@
                     </span>
                   <% } %>
                 </td>
+
+                <!-- Enviar Comprovante no WhatsApp -->
+                <td class="hide-on-print" style="text-align: center;">
+                  <% if (m.link_whatsapp) { %>
+                    <a href="<%= m.link_whatsapp %>" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="color: #15803D; border-color: #86EFAC; background: #F0FDF4; padding: 0.25rem 0.55rem;" title="Enviar comprovante desta movimentação no WhatsApp">
+                      <i class="fa-brands fa-whatsapp" style="font-size: 0.95rem;"></i>
+                    </a>
+                  <% } else { %>
+                    <span style="color: var(--text-dim);">-</span>
+                  <% } %>
+                </td>
               </tr>
             <% }) %>
           <% } else { %>
             <tr>
-              <td colspan="7" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted);">
+              <td colspan="8" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted);">
                 <i class="fa-solid fa-clipboard-question" style="font-size: 2.2rem; color: var(--border-color); margin-bottom: 0.75rem; display: block;"></i>
                 Nenhuma movimentação registrada na ficha deste colaborador até o momento.
               </td>
@@ -829,9 +861,16 @@
               <%= m.motivo || 'Atendimento no Balcão' %>
             </div>
 
-            <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 0.45rem; border-top: 1px solid var(--border-light); font-size: 0.72rem; color: var(--text-dim);">
+            <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 0.45rem; border-top: 1px solid var(--border-light); font-size: 0.72rem; color: var(--text-dim); gap: 0.5rem; flex-wrap: wrap;">
               <span><i class="fa-regular fa-clock"></i> <span class="data-hora-local" data-timestamp="<%= m.criado_em %>"><%= formatDate(m.criado_em) %></span></span>
-              <span>Atendente: <%= m.responsavel || 'Almoxarife' %></span>
+              <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <span>Atendente: <%= m.responsavel || 'Almoxarife' %></span>
+                <% if (m.link_whatsapp) { %>
+                  <a href="<%= m.link_whatsapp %>" target="_blank" rel="noopener" class="hide-on-print" style="display: inline-flex; align-items: center; gap: 0.25rem; background: #16A34A; color: #FFFFFF; padding: 0.2rem 0.55rem; border-radius: 6px; font-weight: 700; font-size: 0.7rem; text-decoration: none;" title="Enviar comprovante no WhatsApp">
+                    <i class="fa-brands fa-whatsapp"></i> WhatsApp
+                  </a>
+                <% } %>
+              </div>
             </div>
           </div>
         <% }) %>
@@ -1268,6 +1307,23 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 });
+
+function copiarLinkFichaPublica(url, btn) {
+  if (!url) return;
+  const feedback = () => {
+    if (!btn) return;
+    const orig = btn.innerHTML;
+    btn.innerHTML = '<i class="fa-solid fa-check"></i> Link Copiado!';
+    setTimeout(() => { btn.innerHTML = orig; }, 2200);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(feedback).catch(() => {
+      window.prompt('Copie o link externo da ficha:', url);
+    });
+  } else {
+    window.prompt('Copie o link externo da ficha:', url);
+  }
+}
 </script>
 
 <%- include('../layouts/footer') %>
