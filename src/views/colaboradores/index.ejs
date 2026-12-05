@@ -1290,7 +1290,7 @@
       : null;
 
     let inicializandoColabCb = true;
-    window.cbColabBusca = new JpsSmartCombobox({
+    window.cbColabBusca = JpsSmartCombobox.create({
       containerId: 'cb-colaboradores-busca',
       inputName: 'colaborador_sel_id',
       placeholder: 'Buscar por nome, matrícula, cargo, setor ou telefone...',
