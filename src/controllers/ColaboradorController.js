@@ -8,10 +8,33 @@ class ColaboradorController {
     try {
       const { busca, tipo_perfil, nivel_acesso, status, sucesso, erro } = req.query;
 
-      const [colaboradoresRaw, estatisticas] = await Promise.all([
+      const [colaboradoresRaw, todosRaw] = await Promise.all([
         Colaborador.findAll({ busca, tipo_perfil, nivel_acesso, status }),
-        Colaborador.getEstatisticas()
+        Colaborador.findAll()
       ]);
+
+      const estatisticas = {
+        total: (todosRaw || []).length,
+        sistema: (todosRaw || []).filter(c => c.tipo_perfil === 'SISTEMA').length,
+        tecnicos: (todosRaw || []).filter(c => c.tipo_perfil === 'TECNICO').length,
+        ativos: (todosRaw || []).filter(c => c.status === 'ATIVO').length,
+        inativos: (todosRaw || []).filter(c => c.status === 'INATIVO').length
+      };
+
+      // Lista completa leve (sem senha_hash) para a Pesquisa Inteligente funcionar mesmo após filtrar
+      const todosColaboradoresBusca = (todosRaw || []).map(c => ({
+        id: c.id,
+        nome: c.nome || '',
+        matricula: c.matricula || '',
+        cargo: c.cargo || '',
+        departamento: c.departamento || '',
+        telefone: c.telefone || '',
+        email: c.email || '',
+        login: c.login || '',
+        tipo_perfil: c.tipo_perfil || 'TECNICO',
+        nivel_acesso: c.nivel_acesso || 'SOLICITANTE',
+        status: c.status || 'ATIVO'
+      }));
 
       // Remove senha_hash antes de enviar para a view/HTML
       const colaboradores = (colaboradoresRaw || []).map(({ senha_hash, ...dados }) => ({
@@ -23,6 +46,7 @@ class ColaboradorController {
         title: 'Colaboradores e Usuários do Sistema',
         currentPage: 'colaboradores',
         colaboradores,
+        todosColaboradoresBusca,
         estatisticas,
         filtros: {
           busca: busca || '',
